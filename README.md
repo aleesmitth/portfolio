@@ -42,7 +42,8 @@ On a phone, add the page to the home screen first and import your files there: b
 clear the storage of a page that hasn't been opened for a while.
 
 Yahoo Finance refuses web pages, so a GitHub job (`.github/workflows/web.yml`) downloads its
-prices every half hour while the markets trade, and publishes them with the page. It covers every
+prices every half hour while the markets trade, and publishes them with the page. Each download
+replaces the one before, on GitHub and on your device; if one fails, the last prices stay. It covers every
 ticker in `assets.json`, so what's published doesn't tell what anyone owns. data912 and
 ArgentinaDatos are asked by the page itself. GitHub pauses scheduled jobs after 60 days
 without changes to the repository, and sends an email with a button to turn them back on.

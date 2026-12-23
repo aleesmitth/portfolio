@@ -11,6 +11,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: write  # to delete the prices saved by earlier runs
 concurrency:
   group: web
 jobs:
@@ -42,6 +43,20 @@ jobs:
         with:
           path: site/prices
           key: prices-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Delete the prices saved by earlier runs
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEW: prices-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          saved=$(gh cache list --key prices- --limit 100 --json id,key)
+          # Only once this run's copy is really there
+          if jq -e --arg new "$NEW" 'any(.key == $new)' <<< "$saved" > /dev/null; then
+            jq -r --arg new "$NEW" '.[] | select(.key != $new) | .id' <<< "$saved" | xargs -r -n1 gh cache delete
+          else
+            echo "::warning::The new prices weren't saved, so the earlier ones stay."
+          fi
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
