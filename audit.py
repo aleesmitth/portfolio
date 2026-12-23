@@ -495,17 +495,20 @@ def audit_view(view, rate, period):
     if shown["stats"]:
         s, wins, losses = shown["stats"], [r[0] for r in rows if r[0] > 0], [r[0] for r in rows if r[0] <= 0]
         c.same("sales counted", s["count"], len(rows))
-        c.same("win rate", s["win_rate"], len(wins) / len(rows), 1e-9)
+        c.same("win rate", s["win_rate"], len(wins) / len(rows) if rows else None, 1e-9)
         c.same("average win", s["average_win"], sum(wins) / len(wins) if wins else None)
         c.same("average loss", s["average_loss"], sum(losses) / len(losses) if losses else None)
         c.same("profit factor", s["profit_factor"], sum(wins) / -sum(losses) if losses else None, 0.05)
-        c.same("result of closed trades", s["realised"], sum(r[0] for r in rows))
-        counted = [g for g in groups.values() if kind_of[g[0]["asset"]] in ("CEDEAR", "Argentine stock") or kind_of[g[0]["asset"]] == "Bond" and min(y["bought"] for y in g) != g[0]["sold"]]
-        c.same("total cost of closed trades", s["cost"], sum(y["cost"] for g in counted for y in g))
-        c.same("total proceeds of closed trades", s["proceeds"], sum(y["proceeds"] for g in counted for y in g))
-        c.same("time held", s["held_days"], sum(r[1] for r in rows) / len(rows), 1e-3)
-        c.same("best trade", s["best"]["asset"], max(rows)[2])
-        c.same("worst trade", s["worst"]["asset"], min(rows)[2])
+        # The money counts every sale, funds and bonds included
+        every = [y for g in groups.values() for y in g]
+        c.same("sales in all", s["sales"], len(groups))
+        c.same("total cost of closed trades", s["cost"], sum(y["cost"] for y in every))
+        c.same("total proceeds of closed trades", s["proceeds"], sum(y["proceeds"] for y in every))
+        c.same("result of closed trades", s["realised"], sum(y["proceeds"] for y in every) - sum(y["cost"] for y in every))
+        c.same("time held", s["held_days"], sum(r[1] for r in rows) / len(rows) if rows else None, 1e-3)
+        if rows:
+            c.same("best trade", s["best"]["asset"], max(rows)[2])
+            c.same("worst trade", s["worst"]["asset"], min(rows)[2])
     c.done()
 
     c = Check(where, "Dividends, interest, account charges and deposits")

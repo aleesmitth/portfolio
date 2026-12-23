@@ -508,19 +508,19 @@ class Portfolio:
 
 
 def trade_stats(rows):
-    """Win rate and friends. Funds and same-day bond conversions are ways of moving
-    cash or changing currency, not trades, so they'd only distort these."""
-    rows = [r for r in rows if r["type"] in EQUITY or (r["type"] == BOND and r["sold"] != r["bought"])]
-    wins, losses = [r for r in rows if r["pnl"] > 0], [r for r in rows if r["pnl"] <= 0]
+    """The money totals count every sale. Win rate and friends leave out funds and same-day
+    bond conversions: those move cash or change currency, so they'd only distort them."""
     if not rows:
         return None
+    judged = [r for r in rows if r["type"] != FUND and not (r["type"] == BOND and r["sold"] == r["bought"])]
+    wins, losses = [r for r in judged if r["pnl"] > 0], [r for r in judged if r["pnl"] <= 0]
     gained, lost = sum(r["pnl"] for r in wins), -sum(r["pnl"] for r in losses)
-    return {"count": len(rows), "wins": len(wins), "win_rate": len(wins) / len(rows),
+    return {"sales": len(rows), "count": len(judged), "wins": len(wins), "win_rate": len(wins) / len(judged) if judged else None,
             "average_win": gained / len(wins) if wins else None, "average_loss": -lost / len(losses) if losses else None,
-            "profit_factor": gained / lost if lost else None, "realised": gained - lost,
+            "profit_factor": gained / lost if lost else None, "realised": sum(r["pnl"] for r in rows),
             "cost": sum(r["cost"] for r in rows), "proceeds": sum(r["proceeds"] for r in rows),
-            "held_days": mean(r["held_days"] for r in rows),
-            "best": max(rows, key=lambda r: r["pnl"]), "worst": min(rows, key=lambda r: r["pnl"])}
+            "held_days": mean(r["held_days"] for r in judged) if judged else None,
+            "best": max(judged, key=lambda r: r["pnl"], default=None), "worst": min(judged, key=lambda r: r["pnl"], default=None)}
 
 
 def drawdown(index):

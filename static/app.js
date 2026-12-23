@@ -454,13 +454,16 @@ function monthlyCard(later, title, note, groups, colors, format = money, { sum =
 function activity(later) {
   const s = state.stats, out = [];
   if (s) {
+    const has = (type) => state.closed.some((c) => state.assets[c.asset].type === type), some = [has('Fund') && 'funds', has('Bond') && 'bonds'].filter(Boolean).join(' and ');
+    const conversions = s.sales - state.closed.filter((c) => state.assets[c.asset].type === 'Fund').length > s.count;
+    const aside = s.sales > s.count ? `; ${[has('Fund') && 'funds', conversions && 'same-day bond conversions'].filter(Boolean).join(' and ')} aside` : '';
     out.push(el('div', { class: 'tiles' },
-      tile('Result of closed trades', signed(s.realised), `${s.count} sales; funds not counted`, s.realised),
-      tile('Win rate', percent(s.win_rate, 0), `${s.wins} of ${s.count} made money`),
-      tile('Average win', money(s.average_win), `average loss ${money(s.average_loss)}`),
-      tile('Profit factor', s.profit_factor > 100 ? 'Over 100' : s.profit_factor?.toFixed(1) ?? '–', 'gained per $1 lost'),
-      tile('Average time held', days(s.held_days)),
-      tile('Best trade', named(s.best.asset), `${signed(s.best.pnl)}; worst ${named(s.worst.asset)}, ${signed(s.worst.pnl)}`)));
+      tile('Result of closed trades', signed(s.realised), `${s.sales} sales${some ? `, ${some} included` : ''}`, s.realised),
+      s.count > 0 && tile('Win rate', percent(s.win_rate, 0), `${s.wins} of ${s.count} made money${aside}`),
+      s.count > 0 && tile('Average win', money(s.average_win), `average loss ${money(s.average_loss)}`),
+      s.count > 0 && tile('Profit factor', s.profit_factor > 100 ? 'Over 100' : s.profit_factor?.toFixed(1) ?? '–', 'gained per $1 lost'),
+      s.count > 0 && tile('Average time held', days(s.held_days)),
+      s.count > 0 && tile('Best trade', named(s.best.asset), `${signed(s.best.pnl)}; worst ${named(s.worst.asset)}, ${signed(s.worst.pnl)}`)));
   }
   const income = (test) => state.income.filter((i) => test(i.label));
   const payers = {};
@@ -475,19 +478,18 @@ function activity(later) {
     out.push(monthlyCard(later, 'Deposits and withdrawals', 'Money in and out of IEB. Holdings moved from Balanz are not counted.', { Deposits: state.deposits.filter((d) => d.usd > 0), Withdrawals: state.deposits.filter((d) => d.usd < 0) }, MOVED, money, { sum: 'Net', more: brought ? [{ name: 'Also brought from Balanz, at cost', total: money(brought) }] : [] }));
   }
   out.push(hindsight());
-  const facts = (skipped, ...pairs) => el('div', { class: 'facts', style: 'margin-bottom:10px' }, pairs.map(([k, v]) => el('span', {}, `${k} `, el('strong', {}, v))), el('span', { text: `${skipped} not counted` }));
+  const facts = (...pairs) => el('div', { class: 'facts', style: 'margin-bottom:10px' }, pairs.map(([k, v]) => el('span', {}, `${k} `, el('strong', {}, v))));
   const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const conversions = s && state.closed.filter((c) => state.assets[c.asset].type !== 'Fund').length > s.count;
-  out.push(card('Closed trades', 'Each side in dollars at the rate of its own day. Costs are already deducted.', [s && facts(conversions ? 'Funds and same-day bond conversions' : 'Funds', ['Total cost', money(s.cost)], ['Total proceeds', money(s.proceeds)], ['Total result', change(s.realised, `${signed(s.realised)} (${signedPercent(s.realised / s.cost)})`)]), table([
+  out.push(card('Closed trades', 'Each side in dollars at the rate of its own day. Costs are already deducted.', [s && facts(['Total cost', money(s.cost)], ['Total proceeds', money(s.proceeds)], ['Total result', change(s.realised, `${signed(s.realised)} (${signedPercent(s.realised / s.cost)})`)]), table([
     { name: 'Security', get: (r) => named(r.asset), show: (r) => security(r.asset), left: true },
     { name: 'Sold', get: (r) => r.sold, show: (r) => shortDate(r.sold) }, { name: 'Bought', get: (r) => r.bought, show: (r) => el('span', {}, shortDate(r.bought), r.bought_at.some((b) => b !== r.broker) && el('span', { class: 'sub', text: r.bought_at.length > 1 ? 'partly at Balanz' : 'at Balanz' })) },
     { name: 'Units', get: (r) => r.qty, show: (r) => units(r.qty) }, { name: 'Cost', get: (r) => r.cost, show: (r) => cents(r.cost) }, { name: 'Proceeds', get: (r) => r.proceeds, show: (r) => cents(r.proceeds) },
     { name: 'Result', get: (r) => r.pnl, show: (r) => el('span', {}, change(r.pnl, signed(r.pnl, 2)), el('span', { class: 'sub', text: signedPercent(r.pct) })) },
     { name: 'Broker', get: (r) => r.broker, show: (r) => (r.note ? `${r.broker} · ${r.note}` : r.broker), left: true },
   ], state.closed, { sort: 'Sold', tall: true })]));
-  const real = state.trades.filter((t) => state.assets[t.asset].type !== 'Fund'), side = (name) => real.filter((t) => t.side === name);
+  const side = (name) => state.trades.filter((t) => t.side === name);
   const amount = (rows, key) => rows.reduce((t, r) => t + r[key], 0);
-  out.push(card('Purchases and sales', 'Prices per unit in dollars at the rate shown.', [real.length > 0 && facts('Funds', [count(side('Buy').length, 'purchase'), money(amount(side('Buy'), 'usd'))], [count(side('Sell').length, 'sale'), money(amount(side('Sell'), 'usd'))], ['Costs', cents(amount(real, 'fee'))]), table([
+  out.push(card('Purchases and sales', 'Prices per unit in dollars at the rate shown.', [state.trades.length > 0 && facts([count(side('Buy').length, 'purchase'), money(amount(side('Buy'), 'usd'))], [count(side('Sell').length, 'sale'), money(amount(side('Sell'), 'usd'))], ['Costs', cents(amount(state.trades, 'fee'))]), table([
     { name: 'Date', get: (r) => r.day, show: (r) => shortDate(r.day), left: true }, { name: 'Type', get: (r) => r.side, left: true },
     { name: 'Security', get: (r) => named(r.asset), show: (r) => security(r.asset), left: true }, { name: 'Units', get: (r) => r.qty, show: (r) => units(r.qty) },
     { name: 'Price', get: (r) => r.price, show: (r) => cents(r.price) }, { name: 'Amount', get: (r) => r.usd, show: (r) => cents(r.usd) }, { name: 'Costs', get: (r) => r.fee, show: (r) => cents(r.fee) },
@@ -582,7 +584,7 @@ function data() {
       'Everything is in dollars. Each purchase, sale, dividend and cost is converted at the rate of the day it happened, and each day’s value at that day’s rate.',
       'Returns measure money while it’s invested. Cash waiting between a sale and the next purchase doesn’t count, so holding cash neither helps nor hurts the percentage.',
       'Holdings moved from Balanz belong to the IEB portfolio from the day you bought them at Balanz, at the price you paid. The move isn’t a sale. “Closed at Balanz” has only what you both bought and sold there.',
-      'Sales use the oldest purchase first (FIFO). Funds have no public quotes here, so they’re valued between the prices you paid and received.',
+      'Sales use the oldest purchase first (FIFO). Funds have no public quotes here, so they’re valued between the prices you paid and received. Bonds without a price history use today’s price too.',
       '“Against the S&P 500” puts the same dollars, on the same days, into the index with dividends reinvested.',
       `Prices come from Yahoo Finance and data912, exchange rates from ArgentinaDatos.${state.prices_updated ? ` Last updated ${new Date(state.prices_updated).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.` : ''}`,
     ].map((t) => el('li', { text: t }))))];

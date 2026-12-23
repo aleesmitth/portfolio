@@ -5,6 +5,7 @@ later, in portfolio.py, using the exchange rate of the transaction's own day.
 """
 
 import json
+import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -16,6 +17,8 @@ ASSETS = json.loads(Path(__file__).with_name("assets.json").read_text(encoding="
 
 CEDEAR, STOCK, BOND, FUND, OTHER = "CEDEAR", "Argentine stock", "Bond", "Fund", "Other"
 BALANZ, IEB = "Balanz", "IEB"
+# Words in IEB's names for government bonds, letras and corporate bonds
+BOND_NAME = re.compile(r"(?<!\w)(BONOS?|BONAR|BONCER|BONCAP|BONTES?|BOPREAL|GLOBAL|LETRAS?|LECAPS?|LECER|T[IÍ]TULOS?|OBLIG\w*|O\.?N\.?)(?!\w)")
 MONTHLY_FEE = "Monthly fee"
 
 
@@ -45,6 +48,7 @@ class Ledger:
     txns: list = field(default_factory=list)
     assets: dict = field(default_factory=dict)  # key -> {ticker, name, type, sector, ccy}
     anchors: dict = field(default_factory=lambda: defaultdict(dict))  # key -> {day: price}
+    dollar_prices: dict = field(default_factory=lambda: defaultdict(dict))  # the same, from trades in dollars of something quoted in pesos
     marks: dict = field(default_factory=lambda: defaultdict(dict))  # closing prices IEB prints
     warnings: list = field(default_factory=list)
     sources: list = field(default_factory=list)  # what each file covers
@@ -230,6 +234,14 @@ def _anchor(ledger, asset, day, price, ccy):
     """Prices seen in the files: they validate market data and stand in for it."""
     if asset and price and ledger.assets[asset]["ccy"] == ccy:
         ledger.anchors[asset][day] = price
+    elif asset and price and ccy == "USD":
+        ledger.dollar_prices[asset][day] = price
+
+
+def _unit_price(price, qty, amount):
+    """Bonds may be printed per 100 units; the amount always tells the price of one."""
+    exact = abs(amount / qty) if qty else 0.0
+    return exact if exact and abs(price / exact - 1) > 0.02 else price
 
 
 # ── IEB (workbook made by ieb-converter) ─────────────────────────────────────
@@ -239,6 +251,7 @@ IEB_SHEETS = {
     "positions": "IEB_POSICIONES", "units": "IEB_MOVIMIENTOS_POR_ESPECIE", "fees": "IEB_COMISIONES", "cash": "IEB_SALDOS"}
 IEB_CASH_IN_OUT = {"COBW", "COUW", "PAGW", "PAUW"}
 FUND_BUY, FUND_SELL = {"LSFW", "LSUW"}, {"LRFW", "LRUW"}
+IEB_KNOWN = {"CPRA", "VTAS", "DIV", "DETR", "EGAJ", "NCCD", "ND", "NDMP", "CCCD", "CCTE"} | IEB_CASH_IN_OUT | FUND_BUY | FUND_SELL
 
 
 def _load_ieb(ledger, files):
@@ -312,9 +325,10 @@ def _load_ieb(ledger, files):
             snap["cash"] += _num(r["Importe en Pesos"])
             continue
         is_fund = "FONDO" in str(r["Grupo"] or "").upper()
-        key = _ieb_asset(ledger, r["Especie"], is_fund, "DOLAR" in str(r["Grupo"] or "").upper())
-        snap["units"][key] = snap["units"].get(key, 0.0) + _num(r["Cantidad"])
-        price = _num(r["Precio"]) / (1000 if is_fund else 1)
+        key = _ieb_asset(ledger, r["Especie"], is_fund, "DOLAR" in str(r["Grupo"] or "").upper(), f"{r['Grupo']} {r.get('Detalle')}")
+        qty, price = _num(r["Cantidad"]), _num(r["Precio"])
+        snap["units"][key] = snap["units"].get(key, 0.0) + qty
+        price = price / 1000 if is_fund else _unit_price(price, qty, _num(r["Importe en Pesos"]))
         ledger.anchors[key][_day(r["Fecha"])] = price
         ledger.marks[key][_day(r["Fecha"])] = price
 
@@ -333,13 +347,23 @@ def _load_ieb(ledger, files):
 
     stated = {(r["Comprobante"], r["Numero"]): r for r in deposits}
     dividend_payer, cauciones = {}, []
+    # Movements of a kind not seen yet still count: with units they're a purchase or a sale (a bond
+    # that matures, say), and money alone is what a security paid or charged. Always with a warning.
+    is_dollars = lambda r: str(r["Especie"]).startswith("DOLARUSA")
+    new = [r for r in units if r["Comprobante"] not in IEB_KNOWN]
+    new_units = {(r["Comprobante"], r["Numero"]): _num(r["Cantidad"]) for r in new if not is_dollars(r)}
+    counted, payer = set(), {}
+    unknown = lambda ref, day, what: ledger.warnings.append(
+        f"IEB: {ref} on {day:%d/%m/%Y} is a kind of movement this app doesn't know. It was counted as {what}; check it on your statement.")
+
     for r in moves:
         code, number, day = r["Comprobante"], r["Numero"], trade_day(r)
         ars, usd = _num(r["Importe en Pesos"]), _num(r["Importe USD"])
         ledger.cash.append((day, ars, usd))
         amount, ccy, qty = abs(usd or ars), "USD" if usd else "ARS", abs(_num(r["Cantidad"]))
         ref = f"{code} {number}"
-        if code in ("CPRA", "VTAS") or code in FUND_BUY | FUND_SELL:
+        traded_units = new_units.get((code, number), 0.0) if amount else 0.0
+        if code in ("CPRA", "VTAS") or code in FUND_BUY | FUND_SELL or traded_units:
             is_fund = code in FUND_BUY | FUND_SELL
             key = _ieb_asset(ledger, r["Especie"], is_fund, ccy == "USD")
             fee = fees.get((code, number), 0.0)
@@ -347,11 +371,17 @@ def _load_ieb(ledger, files):
                 # IEB's "Total Gastos" leaves out the post-trade rights. The real cost is the
                 # difference between the amount traded and the cash that moved.
                 fee = abs(amount - traded[code, number])
-            buying = code == "CPRA" or code in FUND_BUY
+            buying = code == "CPRA" or code in FUND_BUY or traded_units > 0
+            if traded_units:
+                qty = abs(traded_units)
+                counted.add((code, number))
+                unknown(ref, day, f"a {'purchase' if buying else 'sale'} of {key}")
             # IEB's amounts already include costs; the price shown is before them
             gross = amount - fee if buying else amount + fee
             ledger.txns.append(Txn(day, IEB, "buy" if buying else "sell", key, qty, gross, ccy, fee, price=gross / qty, ref=ref))
-            ledger.anchors[key].setdefault(day, gross / qty)
+            prices = ledger.anchors if ccy == ledger.assets[key]["ccy"] else ledger.dollar_prices if ccy == "USD" else None
+            if prices is not None:
+                prices[key].setdefault(day, gross / qty)
         elif code == "DIV":
             dividend_payer[number] = _ieb_asset(ledger, r["Especie"], False)
             if amount:
@@ -364,6 +394,15 @@ def _load_ieb(ledger, files):
         elif code in IEB_CASH_IN_OUT:
             # Taken from the movements: IEB sometimes omits one from its deposits table
             ledger.txns.append(Txn(day, IEB, "deposit", amount=amount if code.startswith("CO") else -amount, ccy=ccy, ref=ref))
+        elif code not in IEB_KNOWN and r["Especie"] and not is_dollars(r):
+            key = payer[code, number] = _ieb_asset(ledger, r["Especie"], False)
+            if amount:
+                received = (usd or ars) > 0
+                if received and usd:
+                    counted.add((code, number))
+                ledger.txns.append(Txn(day, IEB, "income" if received else "charge", key, amount=amount, ccy=ccy, ref=ref,
+                                       label="Coupon" if received else "Other account charge"))
+                unknown(ref, day, f"{'income from' if received else 'a charge on'} {key}")
         elif code != "NCCD":  # NCCD: dividend dollars reaching the cash account, already counted
             ledger.warnings.append(f"IEB: movement {ref} on {day:%d/%m/%Y} is of an unknown kind and was left out of the results.")
 
@@ -388,16 +427,23 @@ def _load_ieb(ledger, files):
         name, ref = str(r["Especie"]), f"{code} {number}"
         if name.startswith("DOLARUSA"):
             if code == "DIV" and qty > 0:
-                payer = dividend_payer.get(number)
-                if not payer:
+                paid_by = dividend_payer.get(number)
+                if not paid_by:
                     ledger.warnings.append(f"IEB: dividend {number} doesn't say which holding paid it.")
-                ledger.txns.append(Txn(day, IEB, "income", payer, amount=qty, ccy="USD", ref=ref, label="Dividend"))
+                ledger.txns.append(Txn(day, IEB, "income", paid_by, amount=qty, ccy="USD", ref=ref, label="Dividend"))
+            elif code not in IEB_KNOWN and (code, number) not in counted:
+                key = payer.get((code, number))
+                ledger.txns.append(Txn(day, IEB, "income" if qty > 0 else "charge", key, amount=abs(qty), ccy="USD", ref=ref,
+                                       label="Coupon" if qty > 0 else "Other account charge"))
+                unknown(ref, day, ("income" if qty > 0 else "a charge") + (f" from {key}" if key else ""))
             continue
-        if code in ("CPRA", "VTAS") or code in FUND_BUY | FUND_SELL:
+        if code in ("CPRA", "VTAS") or code in FUND_BUY | FUND_SELL or (code, number) in counted:
             continue
         key = _ieb_asset(ledger, name, False)
         if code == "DETR":
-            price = _num(stated.get((code, number), {}).get("Precio")) or _num(r["Precio"])
+            deposit = stated.get((code, number), {})
+            price = _num(deposit.get("Precio")) or _num(r["Precio"])
+            price = _unit_price(price, qty, _num(deposit.get("Importe en Pesos")))
             ledger.txns.append(Txn(day, IEB, "transfer_in" if qty > 0 else "transfer_out", key, abs(qty), abs(qty) * price,
                                    price=price, ref=ref))
             ledger.anchors[key].setdefault(day, price)
@@ -408,12 +454,13 @@ def _load_ieb(ledger, files):
             ledger.warnings.append(f"IEB: {ref} changed the units of {key} in a way this app doesn't know.")
 
 
-def _ieb_asset(ledger, especie, is_fund, usd=False):
+def _ieb_asset(ledger, especie, is_fund, usd=False, about=""):
     name = " ".join(str(especie).split())
     if is_fund:
         return ledger.asset(name, name, FUND, "USD" if usd else "ARS")
     ticker = name.split()[0].upper()
     if ticker in ledger.assets:
         return ticker
-    kind = ASSETS.get(ticker, {}).get("type") or (CEDEAR if "CEDEAR" in name.upper() else OTHER)
+    kind = ASSETS.get(ticker, {}).get("type") or (
+        CEDEAR if "CEDEAR" in name.upper() else BOND if BOND_NAME.search(f"{name} {about}".upper()) else OTHER)
     return ledger.asset(ticker, name, kind)

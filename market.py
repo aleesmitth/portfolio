@@ -19,7 +19,7 @@ from math import prod
 from pathlib import Path
 from statistics import median
 
-from importers import BOND, CEDEAR, FUND, STOCK
+from importers import BOND, CEDEAR, FUND, OTHER, STOCK
 
 CACHE = Path(__file__).with_name("data") / "market.json"
 MAX_AGE = timedelta(hours=6)
@@ -27,6 +27,7 @@ FX_SERIES = {"ccl": "contadoconliqui", "mep": "bolsa"}
 BENCHMARKS = {"SPY": "S&P 500", "QQQ": "Nasdaq 100"}
 TRUST = 0.08  # largest typical gap between a source and real trades
 IMPLIED = "US price x CCL"
+BONDS = {BOND, OTHER}  # what IEB doesn't name as a share is tried as a bond
 _lock = threading.Lock()
 
 
@@ -77,6 +78,19 @@ def _data912(kind, symbol, since):
     return {r["date"]: r["c"] for r in rows if r.get("c") and r["date"] >= since.isoformat()} if isinstance(rows, list) else {}
 
 
+def _live(symbol):
+    """The last price of a bond, letra or corporate bond. Many have no history anywhere."""
+    now = datetime.now(timezone.utc) - timedelta(hours=3)  # Buenos Aires
+    day = (now if now.hour >= 11 else now - timedelta(days=1)).date()
+    while day.weekday() > 4:
+        day -= timedelta(days=1)
+    for kind in ("arg_bonds", "arg_notes", "arg_corp"):
+        for r in _get(f"https://data912.com/live/{kind}"):
+            if r["symbol"] == symbol and r.get("c"):
+                return {day.isoformat(): r["c"]}
+    return {}
+
+
 def _attempt(call, *args, default=None):
     """(result, ok). A symbol the source doesn't have is a valid empty answer."""
     try:
@@ -121,12 +135,14 @@ def update(assets, since, held, force=False):
                 jobs[f"d912:{key}"] = (lambda s, k: _data912(k, s, since), key, "cedears" if a["type"] == CEDEAR else "stocks")
                 if a["type"] == CEDEAR:
                     jobs[f"us:{key}"] = (lambda s: _yahoo(s.replace("BRKB", "BRK-B"), since)[::2], key)
-            elif a["type"] == BOND:
+            elif a["type"] in BONDS:
                 jobs[f"d912:{key}"] = (lambda s: _data912("bonds", s, since), key)
+                if key in held:
+                    jobs[f"live:{key}"] = (_live, key)
 
         # A bond no longer held only needs its past prices. Stocks and CEDEARs need
         # today's even after being sold, to tell whether selling was a good call.
-        settled = lambda k: k.startswith("d912:") and assets[k[5:]]["type"] == BOND and k[5:] not in held and k in stamps
+        settled = lambda k: k.startswith("d912:") and assets[k[5:]]["type"] in BONDS and k[5:] not in held and k in stamps
         with_splits = lambda k: k.split(":")[0] in ("ba", "us")
         todo = {k: j for k, j in jobs.items() if not fresh(k) and (force or not settled(k))
                 or with_splits(k) and f"split:{k}" not in raw}
@@ -136,6 +152,8 @@ def update(assets, since, held, force=False):
                 if ok:
                     if with_splits(key):
                         result, raw[f"split:{key}"] = result or ({}, {})
+                    if key.startswith("live:"):
+                        result = {**raw.get(key, {}), **result}  # each day adds one to its history
                     if result or key not in raw:
                         raw[key] = result
                     stamps[key] = now.isoformat()
@@ -267,7 +285,8 @@ class Market:
             fits = []
             for back in range(6):
                 d = (day - timedelta(days=back)).isoformat()
-                quotes = [(p, raw.get(f"{s}:{k}", {}).get(d)) for k, p in prices.items() for s in ("ba", "d912")]
+                quotes = [(p, raw.get(f"{s}:{k}", {}).get(d)) for k, p in prices.items() for s in ("ba", "d912")
+                          if ledger.assets[k]["type"] not in BONDS]  # quoted per 100
                 gaps = [abs(p / q - 1) for p, q in quotes if q]
                 if gaps:
                     fits.append((median(gaps), back))
@@ -280,7 +299,8 @@ class Market:
         """Prices from the user's trades, plus the statement's on the day they belong to."""
         printed = ledger.marks.get(key, {})
         trades = {d: p for d, p in ledger.anchors.get(key, {}).items() if printed.get(d) != p}
-        return {**self.marks.get(key, {}), **trades}
+        return {**self.marks.get(key, {}), **trades} or {
+            d: p * self.fx.at(d) for d, p in ledger.dollar_prices.get(key, {}).items()}
 
     def usd(self, amount, ccy, day):
         """Converts at the exchange rate of that day."""
@@ -290,7 +310,7 @@ class Market:
         return self.usd(self.prices[key].at(day), ccy, day)
 
     def _price(self, key, asset, anchors, raw, marks):
-        good = []
+        good, live = [], {}
 
         def consider(name, series):
             gaps = [abs(series[d] / a - 1) for d, a in anchors.items() if d in series and a]
@@ -300,8 +320,9 @@ class Market:
         if asset["type"] != FUND:
             yahoo = _parse(raw.get(f"ba:{key}", {}))
             d912 = _parse(raw.get(f"d912:{key}", {}))
-            if asset["type"] == BOND:
+            if asset["type"] in BONDS:
                 d912 = {d: p / 100 for d, p in d912.items()}  # bonds are quoted per 100
+                live = {d: p / 100 for d, p in _parse(raw.get(f"live:{key}", {})).items()}
             consider("Yahoo Finance", yahoo)
             consider("data912", d912)
             us = _parse(raw.get(f"us:{key}", {}))
@@ -322,12 +343,16 @@ class Market:
         if good:
             # Always in this order, never by which fits best: Yahoo has the official closing
             # prices (the ones IEB prints), and the others only fill its gaps
-            merged = {}
+            merged = dict(live)
             for _, _, _, series in reversed(good):
                 merged.update(series)
             merged.update(marks)  # closing prices printed by the broker
             self.quality[key] = {"source": good[0][0], "gap": good[0][1], "points": good[0][2]}
             return Series(merged)
+        gaps = [abs(p / Series(anchors).at(d) - 1) for d, p in live.items()] if anchors else []
+        if gaps and max(gaps) < 0.5:  # the right security, though its price moved since the last trade
+            self.quality[key] = {"source": "data912, without history", "gap": median(gaps), "points": len(gaps)}
+            return Series(_interpolate({**live, **anchors}))
         self.quality[key] = {"source": "Your trades", "gap": None, "points": len(anchors)}
         return Series(_interpolate(anchors))
 

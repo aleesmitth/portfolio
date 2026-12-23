@@ -30,8 +30,13 @@ out, to Yahoo Finance and data912 for prices; exchange rates come from Argentina
 - **A ticker against the S&P 500** puts each purchase's dollars in the index on the same day and takes them out when those units were sold, dividends included. The lines on its chart are prices only; the index is drawn from the ticker's starting price, with its real value written beside it.
 - **Colours mean the same in every chart:** blue is yours (your portfolio, what you deposit and withdraw), grey is what it's compared with (the indexes, the money put in, your average cost), green is gained or received and red is lost or paid. On price charts, ▲ is a purchase and ▼ a sale.
 - **"What each broker charges"** always covers every trade at both brokers, whatever view is selected. IEB charges no commission, but its list leaves out the post-trade rights, so the cost is the cash moved less the amount traded. IEB's fixed fee for each month with trades (`NDMP`) is shown apart from its other account charges (`ND`), which the statement doesn't explain. Balanz's file has no account fees.
-- **Totals in Activity** follow the period and view selected. Closed trades leave out funds and same-day bond conversions, which only move cash or change currency.
-- **Funds and unquoted bonds** are valued between the prices of your own trades.
+- **Totals in Activity** follow the period and view selected, and count everything: shares, CEDEARs,
+  bonds and funds. Win rate, average win, profit factor, time held and best trade leave out funds
+  and same-day bond conversions, which only move cash or change currency.
+- **Funds and unquoted bonds** are valued between the prices of your own trades. Corporate bonds
+  and letras rarely have a public history, so while you hold one it also uses today's price.
+- **Movements IEB has never shown before** still count, by what they did to your cash and units, and
+  the tracker warns you to check them.
 
 ## Web version
 

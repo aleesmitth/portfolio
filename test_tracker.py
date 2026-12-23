@@ -387,10 +387,69 @@ class Returns(Case):
         self.assertAlmostEqual(r["twr"], 0.59, places=6)
         self.assertAlmostEqual(r["profit"], 5.9)
 
-    def test_totals_of_closed_trades_leave_out_funds_and_same_day_bonds(self):
+    def test_closed_trades_count_everything_but_win_rate_leaves_out_cash_moves(self):
         row = lambda kind, held, cost, proceeds: {"type": kind, "bought": date(2025, 1, 1), "sold": date(2025, 1, 1 + held), "held_days": held, "cost": cost, "proceeds": proceeds, "pnl": proceeds - cost}
         stats = trade_stats([row("CEDEAR", 9, 100, 130), row("Bond", 5, 50, 40), row("Bond", 0, 700, 690), row("Fund", 9, 900, 901)])
-        self.assertEqual((stats["count"], stats["cost"], stats["proceeds"], stats["realised"]), (2, 150, 170, 20))
+        self.assertEqual((stats["sales"], stats["cost"], stats["proceeds"], stats["realised"]), (4, 1750, 1761, 11))
+        self.assertEqual((stats["count"], stats["wins"], stats["win_rate"]), (2, 1, 0.5))
+        self.assertIsNone(trade_stats([row("Fund", 9, 900, 901)])["win_rate"])
+
+    def bond(self, *moves, units=(), positions=(), raw=None):
+        """AL30 bought at IEB for 800 pesos each, with the dollar at 1000, and whatever comes next."""
+        file = self.ieb_file("2026-03-02", "2026-03-31", positions=positions, units=units, moves=[
+            ["2026-03-02", "2026-03-02", "CPRA", 1, "AL30 BONO REP. ARGENTINA USD", 1000, 80000, -800000, None, None], *moves])
+        ledger = importers.load([file])
+        raw = {"fx:ccl": {"2026-03-02": 1000}, "bench:SPY": {"2026-03-02": 1, "2026-03-20": 1}, **(raw or {})}
+        with mock.patch.object(market, "read_cache", return_value={"raw": raw}):
+            return ledger, Portfolio(ledger, market.Market(ledger))
+
+    def test_bond_bought_at_ieb_follows_its_market_price(self):
+        ledger, p = self.bond(raw={"d912:AL30": {"2026-03-02": 80500, "2026-03-20": 90000}})
+        self.assertEqual(ledger.assets["AL30"]["type"], "Bond")
+        self.assertAlmostEqual(p.total[-1], 900, places=6)
+        self.assertEqual(ledger.warnings, [])
+
+    def test_bond_without_history_uses_todays_price(self):
+        _, p = self.bond(raw={"live:AL30": {"2026-03-20": 88000}})
+        self.assertAlmostEqual(p.total[-1], 880, places=6)
+
+    def test_statement_price_per_100_is_not_taken_for_one_unit(self):
+        ledger, p = self.bond(positions=[["2026-03-20", None, "AL30 BONO REP. ARGENTINA USD", 1000, 85000, 850000, 850]])
+        self.assertAlmostEqual(p.total[-1], 850, places=6)
+
+    def test_coupon_with_a_code_never_seen_counts_as_income(self):
+        pesos = ["2026-03-10", "2026-03-10", "RTA", 7, "AL30 BONO REP. ARGENTINA USD", 0, 0, 20000, None, None]
+        ledger, p = self.bond(pesos)
+        self.assertEqual([(i["asset"], round(i["usd"], 6), i["label"]) for i in p.income], [("AL30", 20, "Coupon")])
+        self.assertEqual(len(ledger.warnings), 1)
+
+    def test_coupon_paid_in_dollars_is_counted_once(self):
+        dollars = ["DOLARUSA", "2026-03-10", "2026-03-10", "RTA", 7, "", 25, 0, 25]
+        for moves in ([["2026-03-10", "2026-03-10", "RTA", 7, "AL30 BONO REP. ARGENTINA USD", 0, 0, None, 25, None]],
+                      [["2026-03-10", "2026-03-10", "RTA", 7, "AL30 BONO REP. ARGENTINA USD", 0, 0, -1000, None, None]], []):
+            ledger, p = self.bond(*moves, units=[dollars])
+            self.assertAlmostEqual(sum(i["usd"] for i in p.income), 25, places=6)
+            self.assertTrue(ledger.warnings)
+
+    def test_bond_that_matures_is_sold_for_what_it_paid(self):
+        ledger, p = self.bond(["2026-03-20", "2026-03-20", "VENC", 9, "AL30 BONO REP. ARGENTINA USD", 1000, 0, 1000000, None, None],
+                              units=[["AL30 BONO REP. ARGENTINA USD", "2026-03-20", "2026-03-20", "VENC", 9, "", -1000, 0, 0]])
+        self.assertEqual([(t["asset"], round(t["pnl"], 6)) for t in p.closed_trades()], [("AL30", 200)])
+        self.assertEqual((p.lots, len(ledger.warnings)), ([], 1))
+
+    def test_kinds_are_told_apart_by_ieb_names(self):
+        ledger = importers.Ledger()
+        kind = lambda name: ledger.assets[importers._ieb_asset(ledger, name, False)]["type"]
+        self.assertEqual([kind(n) for n in ("S29E7 LETRA DEL TESORO", "YMCXO O.N. YPF CL. 18", "ZZZ1 CEDEAR ON HOLDING", "GGAL GRUPO FINANCIERO", "ZZZ2 ALGO NUEVO")],
+                         ["Bond", "Bond", "CEDEAR", "Argentine stock", "Other"])
+
+    def test_live_bond_price_is_found_in_any_list_and_never_on_a_weekend(self):
+        lists = {"arg_bonds": [], "arg_notes": [{"symbol": "S29E7", "c": 108.9}], "arg_corp": []}
+        with mock.patch.object(market, "_get", side_effect=lambda url: lists[url.rsplit("/", 1)[1]]):
+            (day, price), = market._live("S29E7").items()
+            self.assertEqual(market._live("NOPE"), {})
+        self.assertEqual(price, 108.9)
+        self.assertLess(date.fromisoformat(day).weekday(), 5)
 
     def test_xirr(self):
         self.assertAlmostEqual(xirr([(date(2025, 1, 1), -100), (date(2026, 1, 1), 110)]), 0.10, places=3)
