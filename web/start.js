@@ -16,4 +16,16 @@ globalThis.tracker = (path, body) => new Promise((resolve) => {
   worker.postMessage({ id: count, path, body });
 });
 navigator.storage?.persist?.(); // asks the browser not to clear the files when space runs low
-navigator.serviceWorker?.register('offline.js').catch(() => {}); // opens without a connection, with the last prices
+
+const VERSION = 'trial'; // build.py fills it in
+const offline = navigator.serviceWorker; // opens without a connection, with the last prices
+if (offline) {
+  // Moves to a new version by itself, once Python has answered (and saved) everything it was asked
+  const reload = () => (waiting.size ? setTimeout(reload, 500) : location.reload());
+  offline.addEventListener('message', ({ data }) => { if (data.version !== VERSION) reload(); });
+  offline.startMessages();
+  offline.register('offline.js').then((site) => {
+    // A phone keeps the app open in the background for days, so look again when it comes back
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) site.update().catch(() => {}); });
+  }, () => {});
+}

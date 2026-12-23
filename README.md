@@ -41,6 +41,9 @@ and are never sent anywhere. Each device has its own copy, so import new files o
 On a phone, add the page to the home screen first and import your files there: browsers may
 clear the storage of a page that hasn't been opened for a while.
 
+The page moves to a new version by itself when it's opened or brought back to the front. The icon
+and the loading screen belong to the phone: it updates them days later, or on installing again.
+
 Yahoo Finance refuses web pages, so a GitHub job (`.github/workflows/web.yml`) downloads its
 prices every half hour while the markets trade, and publishes them with the page. Each download
 replaces the one before, on GitHub and on your device; if one fails, the last prices stay. It covers every

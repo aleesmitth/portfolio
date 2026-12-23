@@ -48,6 +48,17 @@ def own_python(out, packages):
             p["url"] = f"pyodide/{name}"
 
 
+def pack(z, path, name):
+    """Without the file's date, so that the same code always makes the same app.zip."""
+    z.writestr(zipfile.ZipInfo(name), path.read_bytes(), zipfile.ZIP_DEFLATED)
+
+
+def fill(path, old, new):
+    text = path.read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    path.write_text(text.replace(old, new), encoding="utf-8", newline="\n")
+
+
 def main():
     ask = argparse.ArgumentParser()
     ask.add_argument("folder", type=Path)
@@ -71,8 +82,8 @@ def main():
     (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
     with zipfile.ZipFile(out / "app.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for name in PYTHON:
-            z.write(ROOT / name, name)
-        z.write(WEB / "browser.py", "browser.py")
+            pack(z, ROOT / name, name)
+        pack(z, WEB / "browser.py", "browser.py")
     packages, worker = json.loads((WEB / "packages.json").read_text(encoding="utf-8")), (WEB / "worker.js").read_text(encoding="utf-8")
     if args.own:
         own_python(out, packages)
@@ -85,9 +96,11 @@ def main():
     for name in ("start.js", "offline.js", "web.css", "manifest.json", "icon-green-180.png", "icon-green-192.png", "icon-green-512.png",
                  "icon-green-round-192.png", "icon-green-round-512.png"):
         shutil.copy(WEB / name, out / name)
-    offline = (out / "offline.js").read_text(encoding="utf-8")
-    assert offline.count("'python'") == 1
-    (out / "offline.js").write_text(offline.replace("'python'", f"'python-{packages['pyodide']}'"), encoding="utf-8", newline="\n")
+    fill(out / "offline.js", "'python'", f"'python-{packages['pyodide']}'")
+    # The page moves to a new version when this changes. Prices don't count.
+    version = hashlib.sha256(b"".join(p.name.encode() + p.read_bytes() for p in sorted(out.iterdir()) if p.is_file())).hexdigest()[:12]
+    for name in ("start.js", "offline.js"):
+        fill(out / name, "VERSION = 'trial'", f"VERSION = '{version}'")
 
 
 if __name__ == "__main__":

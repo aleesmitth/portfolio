@@ -1,6 +1,9 @@
 """The web version must work out the same figures. Run apart from the others: python web/test_web.py"""
 
 import json
+import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -69,6 +72,22 @@ class Web(unittest.TestCase):
         browser.provide("prices/moments/MSFT.json", 200, json.dumps({"from": "2026-03-02", "to": "2026-03-04", "days": {"2026-03-02": [1, 2, 3]}}))
         days = [date(2026, 3, d) for d in (1, 2, 3, 9)]
         self.assertEqual(browser.published_moments("MSFT", days), {"2026-03-02": [1, 2, 3], "2026-03-03": None})
+
+    def test_version_changes_with_the_code_and_only_then(self):
+        with tempfile.TemporaryDirectory() as folder:
+            copy = Path(folder) / "copy"
+            shutil.copytree(WEB.parent, copy, copy_function=shutil.copy,  # copy, not copy2: with new dates
+                            ignore=shutil.ignore_patterns(".git", "data", "site", "__pycache__"))
+            def version(source, out):
+                subprocess.run([sys.executable, str(source / "web" / "build.py"), str(Path(folder) / out)], check=True)
+                found = {re.search(r"VERSION = '(\w{12})'", (Path(folder) / out / name).read_text(encoding="utf-8"))[1] for name in ("start.js", "offline.js")}
+                self.assertEqual(len(found), 1)
+                return found.pop()
+            first = version(WEB.parent, "first")
+            self.assertEqual(version(copy, "same"), first)
+            with open(copy / "portfolio.py", "a", encoding="utf-8") as f:
+                f.write("# changed\n")
+            self.assertNotEqual(version(copy, "changed"), first)
 
 
 if __name__ == "__main__":
