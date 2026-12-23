@@ -517,7 +517,7 @@ function brokerCosts() {
     ...kinds.map((k) => [k === 'Bond' ? 'Fees on bonds' : `Fees: ${k.toLowerCase()}`, (b) => (b.trades[k] ? cents(b.trades[k].fees) : none('–'))]),
     ...labels.map((l) => [names[l] || l, label(l)])];
   const line = (tag, name, cell) => el('tr', {}, el(tag, { class: 'left', text: name }), brokers.map((b) => el(tag, {}, cell(b))));
-  return card(title, `Every trade and charge ${period()}, in dollars at each day’s rate, whatever view is selected above.`, el('div', { class: 'columns', style: 'margin:0' },
+  return card(title, `${brokers.length > 1 ? 'Your two brokers compared: every trade and charge at each one' : 'Every trade and charge'} ${period()}, in dollars at each day’s rate.`, el('div', { class: 'columns', style: 'margin:0' },
     el('div', {}, el('h3', { text: 'Trading fee per $100 of stocks or CEDEARs', style: 'margin-bottom:8px' }),
       traded.length ? bars(traded.map((b) => ({ name: b.broker, value: shares(b).rate * 100, color: PAID[0], note: `${percent(shares(b).rate, 3)} of the amount` })), { format: cents }) : el('p', { class: 'muted', text: 'No trades in this period.' }),
       saving && el('p', { style: 'margin-top:12px' }, `Your ${saving.broker} trades would have cost ${money(saving.would)} at ${saving.at}’s rate. You paid ${money(saving.paid)}${saving.monthly ? ` plus ${money(saving.monthly)} in monthly fees` : ''}, so you ${saving.would < saving.paid + saving.monthly ? 'spent' : 'saved'} about `, el('strong', { text: money(Math.abs(saving.would - saving.paid - saving.monthly)) }), saving.would < saving.paid + saving.monthly ? ' more.' : '.'),
