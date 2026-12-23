@@ -60,13 +60,14 @@ def main():
     page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
     script = '<script type="module" src="app.js"></script>'
     assert page.count(script) == 1
-    title = "<title>Portfolio tracker</title>"
-    assert page.count(title) == 1
+    title, style = "<title>Portfolio tracker</title>", '<link rel="stylesheet" href="style.css">'
+    assert page.count(title) == page.count(style) == 1
+    colour = json.loads((WEB / "manifest.json").read_text(encoding="utf-8"))["theme_color"]
     policy = "default-src 'self'; connect-src 'self' https://data912.com https://api.argentinadatos.com; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
     head = (f'<meta http-equiv="Content-Security-Policy" content="{policy}">\n' if args.own else "") + (
-        '<meta name="robots" content="noindex">\n<link rel="manifest" href="manifest.json">\n<link rel="apple-touch-icon" href="icon-180.png">\n'
-        '<meta name="theme-color" content="#257de0">')
-    page = page.replace(title, f"{title}\n{head}").replace(script, f'<script type="module" src="start.js"></script>\n{script}')
+        '<meta name="robots" content="noindex">\n<link rel="manifest" href="manifest.json">\n<link rel="apple-touch-icon" href="icon-green-180.png">\n'
+        f'<meta name="theme-color" content="{colour}">')
+    page = page.replace(title, f"{title}\n{head}").replace(style, f'{style}\n<link rel="stylesheet" href="web.css">').replace(script, f'<script type="module" src="start.js"></script>\n{script}')
     (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
     with zipfile.ZipFile(out / "app.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for name in PYTHON:
@@ -81,7 +82,8 @@ def main():
         worker = "\n".join(lines)
     (out / "packages.json").write_text(json.dumps(packages), encoding="utf-8")
     (out / "worker.js").write_text(worker, encoding="utf-8", newline="\n")
-    for name in ("start.js", "offline.js", "manifest.json", "icon-180.png", "icon-512.png"):
+    for name in ("start.js", "offline.js", "web.css", "manifest.json", "icon-green-180.png", "icon-green-192.png", "icon-green-512.png",
+                 "icon-green-round-192.png", "icon-green-round-512.png"):
         shutil.copy(WEB / name, out / name)
     offline = (out / "offline.js").read_text(encoding="utf-8")
     assert offline.count("'python'") == 1
