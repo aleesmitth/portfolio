@@ -1,0 +1,80 @@
+# Portfolio tracker
+
+A local web app that puts Balanz and IEB investments together, in dollars.
+
+## Use
+
+1. Double-click `run.bat`. It opens http://127.0.0.1:8766. Close its window to stop it.
+2. Drop in IEB's "Resumen de Cuenta" PDFs and the Balanz results export.
+3. When you have newer files, import them too. Overlaps are counted once.
+
+Needs Python 3.10+. Imported copies are kept in `data/imports`. Only ticker symbols are sent
+out, to Yahoo Finance and data912 for prices; exchange rates come from ArgentinaDatos.
+
+## How it calculates
+
+- **Dollars at each day's rate.** Every purchase, sale, dividend and cost uses the rate of its own day (CCL, or MEP if chosen).
+- **Return** is time-weighted. **Yearly return** is XIRR, on the money while it was invested.
+- **Sales** use the oldest purchase first (FIFO).
+- **The main view is the IEB portfolio.** Holdings moved from Balanz are in it from the day they were bought at Balanz, at the price paid. "Closed at Balanz" has only what was bought and sold there, and the two add up to "Both".
+- **Balanz dividends** on a ticker that was partly moved are split by units held that day.
+- **S&P 500 comparison** invests the same dollars on the same days, dividends reinvested.
+- **Returns cover invested money only**, not idle cash.
+- **`Gastos` on Balanz dividends is ignored**: it repeats the dividend's value in pesos and isn't a cost.
+- **A ticker's own window** shows everything done in it at both brokers, whatever view is selected. Its chart goes back as far as Yahoo Finance does. Before your first trade a CEDEAR's line follows the US share price, converted to CEDEAR units, and prices from before a split are shown in today's units.
+- **"US share"** beside each trade of a CEDEAR is where the US share was when you traded, with that day's close below. Brokers' files don't give the hour, so it's worked out from your CEDEAR price and that day's hourly quotes of both; against real 5-minute prices it was typically 0.14% off, and within 0.5% nine times in ten. Only the close is shown when that can't work: a price from the first moments of the day, before the CEDEAR caught up, or a trade paid in dollars. Both are adjusted for later splits, as charting sites do.
+- **"US break-even"** is the US share price at which your CEDEARs would be worth what they cost, purchase costs included. It assumes the CEDEAR follows the share from today's prices and exchange rate, and leaves out the cost of selling. **"What if the price moves?"** makes the same assumption.
+- **Days the Argentine market was closed** are valued at the US price, using the usual relation between each CEDEAR and its share over all its quoted days. Against real quotes it's typically 0.2% off.
+- **Clicking a ticker's chart** shows your average cost at the end of that day, oldest units sold first.
+- **"Was selling a good call?"** compares what a sale brought in with today's value of the same units. Splits after the sale are taken into account, and a sale gets no verdict if its CEDEAR and US prices disagree.
+- **A ticker against the S&P 500** puts each purchase's dollars in the index on the same day and takes them out when those units were sold, dividends included. The lines on its chart are prices only; the index is drawn from the ticker's starting price, with its real value written beside it.
+- **Colours mean the same in every chart:** blue is yours (your portfolio, what you deposit and withdraw), grey is what it's compared with (the indexes, the money put in, your average cost), green is gained or received and red is lost or paid. On price charts, ▲ is a purchase and ▼ a sale.
+- **"What each broker charges"** always covers every trade at both brokers, whatever view is selected. IEB charges no commission, but its list leaves out the post-trade rights, so the cost is the cash moved less the amount traded. IEB's fixed fee for each month with trades (`NDMP`) is shown apart from its other account charges (`ND`), which the statement doesn't explain. Balanz's file has no account fees.
+- **Totals in Activity** follow the period and view selected. Closed trades leave out funds and same-day bond conversions, which only move cash or change currency.
+- **Funds and unquoted bonds** are valued between the prices of your own trades.
+
+## Web version
+
+The same tracker as a web page, for the phone or any browser. There's no server: the page runs
+these same Python files inside the browser. Your files are kept in that browser, on that device,
+and are never sent anywhere. Each device has its own copy, so import new files on each one.
+On a phone, add the page to the home screen first and import your files there: browsers may
+clear the storage of a page that hasn't been opened for a while.
+
+Yahoo Finance refuses web pages, so a GitHub job (`.github/workflows/web.yml`) downloads its
+prices every half hour while the markets trade, and publishes them with the page. It covers every
+ticker in `assets.json`, so what's published doesn't tell what anyone owns. data912 and
+ArgentinaDatos are asked by the page itself. GitHub pauses scheduled jobs after 60 days
+without changes to the repository, and sends an email with a button to turn them back on.
+
+To try it on this computer: `python web/build.py site`, `python web/prices.py site/prices`, then
+serve the `site` folder with any web server.
+
+## Checking it
+
+With the tracker open, double-click `audit.bat`. It recalculates everything from the
+imported files with separate code and compares it with the tracker, number by number. It takes
+less than a minute and needs exactly one Balanz file and at least one from IEB. PDFs are checked
+as the converter read them; the converter itself compares each PDF with the totals IEB prints
+in it. The audit can't prove market prices or exchange rates, which come from elsewhere.
+
+## What isn't in this repository
+
+Your spreadsheets, statements and saved prices stay on your computer: `data/` and every Excel
+or PDF file are ignored by git. On a new computer, import your files again.
+
+## Files
+
+| File | Does |
+|---|---|
+| `importers.py` | Reads the Balanz spreadsheet and the IEB workbooks |
+| `market.py` | Prices and exchange rates, cached in `data/market.json` |
+| `history.py` | Long price history for a ticker's chart, saved in `data/history` for a day |
+| `moments.py` | US price at the moment of each trade, saved in `data/moments` |
+| `portfolio.py` | Lots, returns, risk |
+| `app.py`, `static/` | Local server and pages |
+| `assets.json` | Company names and sectors |
+| `audit.py`, `audit.bat` | The independent check above |
+| `test_tracker.py` | `python -m unittest` |
+| `web/`, `.github/` | The web version: `browser.py` and `worker.js` run the tracker in the page, `prices.py` publishes prices, `build.py` puts it together, `test_web.py` checks it |
+| `ieb-converter/` | Reads IEB's PDF statements. A separate app with its own README and page; the tracker runs its `convert.py` for each PDF, so a change there works in both |

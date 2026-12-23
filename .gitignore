@@ -1,0 +1,12 @@
+__pycache__/
+# Imported spreadsheets, saved prices and charts
+data/
+# Statements and exports hold account data
+*.pdf
+*.PDF
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+# The web version, put together by web/build.py
+site/

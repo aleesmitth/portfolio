@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IEB converter</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f5f6f8, #14171c); --card: light-dark(#fff, #1c2027);
+    --text: light-dark(#1b2330, #e6e9ee); --muted: light-dark(#5b6676, #98a2b1);
+    --line: light-dark(#dde1e7, #2e343e); --accent: light-dark(#1f4e8c, #7fb0ee);
+    --on-accent: light-dark(#fff, #10151c);
+    --ok: light-dark(#1b7a43, #63c78c); --bad: light-dark(#b3261e, #ff9a92);
+    --warn-bg: light-dark(#fff5dc, #33290f);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, sans-serif; }
+  main { max-width: 1200px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  #drop { display: block; margin: 24px 0; padding: 40px 20px; text-align: center; background: var(--card);
+    border: 2px dashed var(--line); border-radius: 10px; cursor: pointer; }
+  #drop:hover, #drop.over, #drop:focus-within { border-color: var(--accent); }
+  #drop strong { display: block; font-size: 17px; }
+  #drop input { position: absolute; opacity: 0; pointer-events: none; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin-bottom: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; justify-content: space-between; }
+  .name { font-weight: 600; overflow-wrap: anywhere; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  summary { cursor: pointer; }
+  ul { margin: 8px 0 0; padding-left: 20px; }
+  .warning { background: var(--warn-bg); }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin: 24px 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  #download { background: var(--accent); color: var(--on-accent); border: 0; border-radius: 8px; padding: 11px 20px; font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  #tabs button { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 13px; }
+  #tabs button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .table { overflow: auto; max-height: 60vh; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  table { border-collapse: collapse; font-size: 13px; width: 100%; }
+  th, td { padding: 6px 12px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--line); }
+  th { position: sticky; top: 0; background: var(--card); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <h1>IEB converter</h1>
+  <p class="muted">Turns IEB "Resumen de Cuenta" PDFs into one spreadsheet. Files stay on this computer.</p>
+
+  <label id="drop">
+    <input type="file" id="files" accept=".pdf,application/pdf" multiple>
+    <strong id="dropText">Drop PDFs here, or click to choose</strong>
+    <span class="muted">Several statements are combined, and repeated movements are kept once</span>
+  </label>
+
+  <div id="status" role="status"></div>
+  <div id="results"></div>
+
+  <section id="output" hidden>
+    <div class="actions">
+      <button id="download">Download Excel file</button>
+      <span class="muted">For Google Sheets: upload the file to Drive and open it with Sheets.</span>
+    </div>
+    <div id="tabs"></div>
+    <div class="table"><table id="table"></table></div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+let result = null;
+let busy = false;
+
+const toBase64 = (file) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result.split(',')[1] || '');
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(file);
+});
+
+async function convert(files) {
+  if (!files.length || busy) return;
+  busy = true;
+  $('status').replaceChildren();
+  $('results').replaceChildren();
+  $('output').hidden = true;
+  $('dropText').textContent = `Reading ${files.length} file${files.length > 1 ? 's' : ''}…`;
+  try {
+    const payload = await Promise.all([...files].map(async (f) => ({ name: f.name, data: await toBase64(f) })));
+    const response = await fetch('/convert', { method: 'POST', body: JSON.stringify({ files: payload }) });
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error);
+    result = body;
+    show();
+  } catch (err) {
+    const offline = err instanceof TypeError;
+    $('status').append(el('div', { className: 'card bad', textContent: offline
+      ? 'The converter is not running. Open run.bat again and retry.' : `Conversion failed: ${err.message}` }));
+  } finally {
+    busy = false;
+    $('dropText').textContent = 'Drop PDFs here, or click to choose';
+  }
+}
+
+function fileCard(f) {
+  const card = el('div', { className: 'card' });
+  if (f.error || f.skipped) {
+    card.append(el('div', { className: 'name', textContent: f.file }),
+      el('div', { className: f.error ? 'bad' : 'muted', textContent: f.error || f.skipped }));
+    return card;
+  }
+  const failed = f.checks.filter((c) => !c.ok).length;
+  const list = el('ul');
+  for (const c of f.checks) {
+    list.append(el('li', { className: c.ok ? '' : 'bad', textContent: `${c.ok ? '✓' : '✗'} ${c.name}${c.detail ? ` (${c.detail})` : ''}` }));
+  }
+  for (const w of f.warnings) list.append(el('li', { className: 'bad', textContent: w }));
+  const clean = !failed && !f.warnings.length;
+  card.append(
+    el('div', { className: 'row' },
+      el('span', { className: 'name', textContent: f.file }),
+      el('span', { className: 'muted', textContent: `Account ${f.account} · ${f.from} to ${f.to} · ${f.movements} movements` })),
+    el('details', { open: !clean },
+      el('summary', { className: clean ? 'ok' : 'bad', textContent: clean
+        ? `All ${f.checks.length} checks against IEB's own totals passed`
+        : 'Some figures need review before you rely on them' }),
+      list));
+  return card;
+}
+
+function show() {
+  $('results').replaceChildren(...result.files.map(fileCard));
+  for (const w of result.warnings || []) $('results').append(el('div', { className: 'card warning', textContent: w }));
+  if (result.repeated) {
+    $('results').append(el('p', { className: 'muted', textContent: `${result.repeated} rows appeared in more than one statement and were kept once.` }));
+  }
+  if (!result.xlsx) return;
+  $('output').hidden = false;
+  $('tabs').replaceChildren(...result.sheets.map((s, i) =>
+    el('button', { textContent: `${s.name} (${s.rows.length})`, onclick: () => showSheet(i) })));
+  showSheet(0);
+}
+
+function showSheet(index) {
+  [...$('tabs').children].forEach((b, i) => b.setAttribute('aria-pressed', i === index));
+  const { columns, numeric, rows } = result.sheets[index];
+  const cells = (tag, values) => values.map((v, j) => el(tag, { textContent: v, className: numeric[j] ? 'num' : '' }));
+  $('table').replaceChildren(
+    el('thead', {}, el('tr', {}, ...cells('th', columns))),
+    el('tbody', {}, ...rows.map((r) => el('tr', {}, ...cells('td', r)))));
+}
+
+$('download').onclick = () => {
+  const bytes = Uint8Array.from(atob(result.xlsx), (c) => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  el('a', { href: url, download: result.filename }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+$('files').onchange = (e) => { convert([...e.target.files]); e.target.value = ''; };
+// Accept drops anywhere, so a near miss doesn't navigate away to the PDF.
+addEventListener('dragover', (e) => { e.preventDefault(); $('drop').classList.add('over'); });
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+addEventListener('drop', (e) => { e.preventDefault(); $('drop').classList.remove('over'); convert([...e.dataTransfer.files]); });
+</script>
+</body>
+</html>

@@ -1,0 +1,49 @@
+# Publishes the web version, with prices that Yahoo Finance doesn't let a web page ask for.
+name: Web version
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '11,41 14-21 * * 1-5'  # while Buenos Aires and New York trade
+    - cron: '23 23 * * 1-5'        # after the close: long histories and trade moments too
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: web
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: pip install -r requirements.txt
+      - name: Tests
+        run: |
+          python -m unittest
+          python web/test_web.py
+          cd ieb-converter && python -m unittest
+      - run: python web/build.py site --own
+      - uses: actions/cache/restore@v6
+        with:
+          path: site/prices
+          key: prices-
+          restore-keys: prices-
+      - run: python web/prices.py site/prices ${{ github.event.schedule == '23 23 * * 1-5' && '--full' || '' }}
+      - uses: actions/cache/save@v6
+        with:
+          path: site/prices
+          key: prices-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

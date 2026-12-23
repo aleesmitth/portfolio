@@ -1,0 +1,129 @@
+"""Downloads Yahoo Finance prices for the web version, which can't ask Yahoo itself.
+
+    python web/prices.py FOLDER            recent daily prices, for during the day
+    python web/prices.py FOLDER --full     also long histories and trade moments, once a day
+
+It always covers every ticker in assets.json, so what's published doesn't tell what anyone
+owns. Prices already in the folder fill in for a download that fails, and keep the trade
+moments Yahoo drops after two years. An empty folder gets everything, as with --full."""
+
+import argparse
+import json
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import quote
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+import moments
+from market import BENCHMARKS, _attempt, _get, _latest
+
+day_number = lambda stamp: int(stamp // 86400)
+FROM = date(date.today().year - 2, 1, 1)
+us_symbol = lambda key: key.replace("BRKB", "BRK-B")
+
+
+def closes(symbol, since):
+    """Yahoo's closes as it gives them, by day number: browser.py turns them back into its answer."""
+    start = int(datetime(since.year, since.month, since.day, tzinfo=timezone.utc).timestamp()) if since else 0
+    result = _get(f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(symbol)}?period1={start}"
+                  f"&period2={int(time.time()) + 86400}&interval=1d&events=split")["chart"]["result"][0]
+    close = result["indicators"]["quote"][0].get("close") or []
+    adjusted = (result["indicators"].get("adjclose") or [{}])[0].get("adjclose") or close
+    rows = [(day_number(t), round(c, 6), round(a or c, 6)) for t, c, a in zip(result.get("timestamp") or [], close, adjusted) if c]
+    meta = result.get("meta") or {}
+    out = {"days": [r[0] for r in rows], "close": [r[1] for r in rows],
+           "splits": [[day_number(s["date"]), s["numerator"], s["denominator"]] for s in (result.get("events") or {}).get("splits", {}).values()],
+           "last": [meta.get("regularMarketPrice"), meta.get("regularMarketTime")]}
+    if symbol in BENCHMARKS:
+        out["total"] = [r[2] for r in rows]  # with dividends
+    return out
+
+
+def day_links(key):
+    """{iso day: link} for every day Yahoo still has by the hour, today's aside."""
+    since = date.today() - timedelta(days=moments.AVAILABLE)
+    us, local = moments._hours(us_symbol(key), since), moments._hours(f"{key}.BA", since)
+    links = {d.isoformat(): moments.link(us.get(d, []), bars) for d, bars in sorted(local.items()) if d < date.today()}
+    return {d: [float(f"{x:.10g}") for x in link] for d, link in links.items() if link}
+
+
+def main():
+    ask = argparse.ArgumentParser()
+    ask.add_argument("folder", type=Path)
+    ask.add_argument("--full", action="store_true")
+    ask.add_argument("--only", default="", help="a few tickers, to try it out")
+    args = ask.parse_args()
+    kinds = {k: a["type"] for k, a in json.loads((ROOT / "assets.json").read_text(encoding="utf-8")).items()}
+    if args.only:
+        kinds = {k: t for k, t in kinds.items() if k in args.only.split(",")}
+    cedears = [k for k, t in kinds.items() if t == "CEDEAR"]
+    symbols = sorted({*BENCHMARKS, *(us_symbol(k) for k in cedears), *(f"{k}.BA" for k in kinds)})
+
+    def before(name):
+        try:
+            return json.loads((args.folder / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+
+    def save(name, value):
+        path = args.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value, separators=(",", ":")), encoding="utf-8")
+
+    def patient(work, *given):
+        """Tries again, more slowly each time: Yahoo limits how fast one computer can ask."""
+        for wait in (0, 5, 20, 60) if len(failed) < 20 else (0,):  # by then it's refusing everything
+            time.sleep(wait)
+            found, ok = _attempt(work, *given)
+            if ok:
+                return found, True
+        return None, False
+
+    failed, old = [], before("daily.json") or {"symbols": {}}
+    full, first_day = args.full or not old["symbols"], (FROM - date(1970, 1, 1)).days
+
+    def daily(symbol):
+        found, ok = patient(closes, symbol, FROM)
+        if not ok:
+            failed.append(symbol)
+        return found or old["symbols"].get(symbol)
+
+    def long(symbol):
+        """The whole history goes to its own file, and its last years with the others."""
+        found, ok = patient(closes, symbol, None)
+        if not ok:
+            failed.append(symbol)
+        if not found:
+            return old["symbols"].get(symbol)
+        save(f"long/{symbol.replace('^GSPC', 'SP500')}.json", found)
+        keep = [i for i, day in enumerate(found["days"]) if day >= first_day]
+        return {**found, **{k: [found[k][i] for i in keep] for k in ("days", "close", "total") if k in found}}
+
+    def moment(key):
+        found, ok = patient(day_links, key)
+        kept = before(f"moments/{key}.json") or {"days": {}, "from": "9999", "to": ""}
+        days = {**kept["days"], **(found or {})}
+        if days:
+            save(f"moments/{key}.json", {"from": min(kept["from"], min(days)), "to": max(days), "days": dict(sorted(days.items()))})
+        if not ok:
+            failed.append(f"moments {key}")
+
+    with ThreadPoolExecutor(4) as pool:
+        found = dict(zip(symbols, pool.map(long if full else daily, symbols)))
+        if full:
+            long("^GSPC")
+            list(pool.map(moment, cedears))
+    published = {s: f for s, f in found.items() if f}
+    save("daily.json", {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                        "from": first_day, "symbols": published})
+    print(f"{len(published)} of {len(symbols)} symbols, {len(failed)} downloads failed {failed[:8]}")
+    return 1 if len(failed) > len(symbols) / 2 else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

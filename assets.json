@@ -1,0 +1,1112 @@
+{
+"AAPL": {
+"name": "Apple",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"MSFT": {
+"name": "Microsoft",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"NVDA": {
+"name": "NVIDIA",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"AVGO": {
+"name": "Broadcom",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"ORCL": {
+"name": "Oracle",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"CRM": {
+"name": "Salesforce",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"ADBE": {
+"name": "Adobe",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"AMD": {
+"name": "AMD",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"INTC": {
+"name": "Intel",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"IBM": {
+"name": "IBM",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"CSCO": {
+"name": "Cisco",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"QCOM": {
+"name": "Qualcomm",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"TXN": {
+"name": "Texas Instruments",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"TSM": {
+"name": "TSMC",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"ASML": {
+"name": "ASML",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"NOW": {
+"name": "ServiceNow",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"INTU": {
+"name": "Intuit",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"MU": {
+"name": "Micron",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"AMAT": {
+"name": "Applied Materials",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"LRCX": {
+"name": "Lam Research",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"PLTR": {
+"name": "Palantir",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"SNOW": {
+"name": "Snowflake",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"SHOP": {
+"name": "Shopify",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"SAP": {
+"name": "SAP",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"PANW": {
+"name": "Palo Alto Networks",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"CRWD": {
+"name": "CrowdStrike",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"ARM": {
+"name": "Arm Holdings",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"HPQ": {
+"name": "HP",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"SONY": {
+"name": "Sony",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"GLOB": {
+"name": "Globant",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"MRVL": {
+"name": "Marvell",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"ADI": {
+"name": "Analog Devices",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"UBER": {
+"name": "Uber",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"MSTR": {
+"name": "Strategy",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"SMCI": {
+"name": "Super Micro Computer",
+"sector": "Technology",
+"type": "CEDEAR"
+},
+"GOOGL": {
+"name": "Alphabet",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"GOOG": {
+"name": "Alphabet (C)",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"META": {
+"name": "Meta Platforms",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"NFLX": {
+"name": "Netflix",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"DIS": {
+"name": "Walt Disney",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"TMUS": {
+"name": "T-Mobile US",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"VZ": {
+"name": "Verizon",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"T": {
+"name": "AT&T",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"SPOT": {
+"name": "Spotify",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"BIDU": {
+"name": "Baidu",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"VOD": {
+"name": "Vodafone",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"WBD": {
+"name": "Warner Bros. Discovery",
+"sector": "Communication services",
+"type": "CEDEAR"
+},
+"AMZN": {
+"name": "Amazon",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"MELI": {
+"name": "MercadoLibre",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"TSLA": {
+"name": "Tesla",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"HD": {
+"name": "Home Depot",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"MCD": {
+"name": "McDonald's",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"NKE": {
+"name": "Nike",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"SBUX": {
+"name": "Starbucks",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"JD": {
+"name": "JD.com",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"BABA": {
+"name": "Alibaba",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"PDD": {
+"name": "PDD Holdings",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"EBAY": {
+"name": "eBay",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"LOW": {
+"name": "Lowe's",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"BKNG": {
+"name": "Booking",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"ABNB": {
+"name": "Airbnb",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"GM": {
+"name": "General Motors",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"F": {
+"name": "Ford",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"TM": {
+"name": "Toyota",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"RACE": {
+"name": "Ferrari",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"TGT": {
+"name": "Target",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"SE": {
+"name": "Sea",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"NIO": {
+"name": "NIO",
+"sector": "Consumer discretionary",
+"type": "CEDEAR"
+},
+"WMT": {
+"name": "Walmart",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"COST": {
+"name": "Costco",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"KO": {
+"name": "Coca-Cola",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"PEP": {
+"name": "PepsiCo",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"PG": {
+"name": "Procter & Gamble",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"PM": {
+"name": "Philip Morris",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"MO": {
+"name": "Altria",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"CL": {
+"name": "Colgate-Palmolive",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"KMB": {
+"name": "Kimberly-Clark",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"MDLZ": {
+"name": "Mondelez",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"UL": {
+"name": "Unilever",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"ABEV": {
+"name": "Ambev",
+"sector": "Consumer staples",
+"type": "CEDEAR"
+},
+"UNH": {
+"name": "UnitedHealth",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"LLY": {
+"name": "Eli Lilly",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"ABBV": {
+"name": "AbbVie",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"JNJ": {
+"name": "Johnson & Johnson",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"MRK": {
+"name": "Merck",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"PFE": {
+"name": "Pfizer",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"TMO": {
+"name": "Thermo Fisher",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"ABT": {
+"name": "Abbott",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"AMGN": {
+"name": "Amgen",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"GILD": {
+"name": "Gilead",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"BMY": {
+"name": "Bristol Myers Squibb",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"NVS": {
+"name": "Novartis",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"AZN": {
+"name": "AstraZeneca",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"NVO": {
+"name": "Novo Nordisk",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"MRNA": {
+"name": "Moderna",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"CVS": {
+"name": "CVS Health",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"MDT": {
+"name": "Medtronic",
+"sector": "Health care",
+"type": "CEDEAR"
+},
+"JPM": {
+"name": "JPMorgan Chase",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"BAC": {
+"name": "Bank of America",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"WFC": {
+"name": "Wells Fargo",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"C": {
+"name": "Citigroup",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"GS": {
+"name": "Goldman Sachs",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"MS": {
+"name": "Morgan Stanley",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"V": {
+"name": "Visa",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"MA": {
+"name": "Mastercard",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"AXP": {
+"name": "American Express",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"BRKB": {
+"name": "Berkshire Hathaway",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"PYPL": {
+"name": "PayPal",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"SCHW": {
+"name": "Charles Schwab",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"BLK": {
+"name": "BlackRock",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"NU": {
+"name": "Nu Holdings",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"ITUB": {
+"name": "Itaú Unibanco",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"BBD": {
+"name": "Bradesco",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"COIN": {
+"name": "Coinbase",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"HSBC": {
+"name": "HSBC",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"SPGI": {
+"name": "S&P Global",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"AIG": {
+"name": "AIG",
+"sector": "Financials",
+"type": "CEDEAR"
+},
+"XOM": {
+"name": "ExxonMobil",
+"sector": "Energy",
+"type": "CEDEAR"
+},
+"CVX": {
+"name": "Chevron",
+"sector": "Energy",
+"type": "CEDEAR"
+},
+"PBR": {
+"name": "Petrobras",
+"sector": "Energy",
+"type": "CEDEAR"
+},
+"SHEL": {
+"name": "Shell",
+"sector": "Energy",
+"type": "CEDEAR"
+},
+"BP": {
+"name": "BP",
+"sector": "Energy",
+"type": "CEDEAR"
+},
+"TTE": {
+"name": "TotalEnergies",
+"sector": "Energy",
+"type": "CEDEAR"
+},
+"OXY": {
+"name": "Occidental",
+"sector": "Energy",
+"type": "CEDEAR"
+},
+"SLB": {
+"name": "SLB",
+"sector": "Energy",
+"type": "CEDEAR"
+},
+"COP": {
+"name": "ConocoPhillips",
+"sector": "Energy",
+"type": "CEDEAR"
+},
+"VIST": {
+"name": "Vista Energy",
+"sector": "Energy",
+"type": "CEDEAR"
+},
+"HAL": {
+"name": "Halliburton",
+"sector": "Energy",
+"type": "CEDEAR"
+},
+"CAT": {
+"name": "Caterpillar",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"DE": {
+"name": "Deere",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"BA": {
+"name": "Boeing",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"GE": {
+"name": "GE Aerospace",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"HON": {
+"name": "Honeywell",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"LMT": {
+"name": "Lockheed Martin",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"RTX": {
+"name": "RTX",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"UPS": {
+"name": "UPS",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"FDX": {
+"name": "FedEx",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"MMM": {
+"name": "3M",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"UNP": {
+"name": "Union Pacific",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"DAL": {
+"name": "Delta Air Lines",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"AAL": {
+"name": "American Airlines",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"EMBJ": {
+"name": "Embraer",
+"sector": "Industrials",
+"type": "CEDEAR"
+},
+"VALE": {
+"name": "Vale",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"RIO": {
+"name": "Rio Tinto",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"BHP": {
+"name": "BHP",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"FCX": {
+"name": "Freeport-McMoRan",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"NEM": {
+"name": "Newmont",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"GOLD": {
+"name": "Barrick",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"B": {
+"name": "Barrick",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"LIN": {
+"name": "Linde",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"AEM": {
+"name": "Agnico Eagle",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"HMY": {
+"name": "Harmony Gold",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"SCCO": {
+"name": "Southern Copper",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"DOW": {
+"name": "Dow",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"NUE": {
+"name": "Nucor",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"X": {
+"name": "US Steel",
+"sector": "Materials",
+"type": "CEDEAR"
+},
+"NEE": {
+"name": "NextEra Energy",
+"sector": "Utilities",
+"type": "CEDEAR"
+},
+"DUK": {
+"name": "Duke Energy",
+"sector": "Utilities",
+"type": "CEDEAR"
+},
+"SO": {
+"name": "Southern Company",
+"sector": "Utilities",
+"type": "CEDEAR"
+},
+"CEG": {
+"name": "Constellation Energy",
+"sector": "Utilities",
+"type": "CEDEAR"
+},
+"VST": {
+"name": "Vistra",
+"sector": "Utilities",
+"type": "CEDEAR"
+},
+"SPY": {
+"name": "SPDR S&P 500 ETF",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"QQQ": {
+"name": "Invesco QQQ (Nasdaq 100)",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"DIA": {
+"name": "SPDR Dow Jones ETF",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"IWM": {
+"name": "iShares Russell 2000",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"EEM": {
+"name": "iShares Emerging Markets",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"EWZ": {
+"name": "iShares Brazil",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"ARKK": {
+"name": "ARK Innovation",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"XLK": {
+"name": "Technology Select SPDR",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"XLF": {
+"name": "Financial Select SPDR",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"XLE": {
+"name": "Energy Select SPDR",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"XLV": {
+"name": "Health Care Select SPDR",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"SMH": {
+"name": "VanEck Semiconductor",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"GLD": {
+"name": "SPDR Gold",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"SLV": {
+"name": "iShares Silver",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"IBIT": {
+"name": "iShares Bitcoin Trust",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"ETHA": {
+"name": "iShares Ethereum Trust",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"FXI": {
+"name": "iShares China",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"VEA": {
+"name": "Vanguard Developed Markets",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"ACWI": {
+"name": "iShares MSCI ACWI",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"IVV": {
+"name": "iShares Core S&P 500",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"IVW": {
+"name": "iShares S&P 500 Growth",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"IVE": {
+"name": "iShares S&P 500 Value",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"SH": {
+"name": "ProShares Short S&P 500",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"PSQ": {
+"name": "ProShares Short QQQ",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"TQQQ": {
+"name": "ProShares UltraPro QQQ",
+"sector": "Index ETFs",
+"type": "CEDEAR"
+},
+"GGAL": {
+"name": "Grupo Galicia",
+"sector": "Financials",
+"type": "Argentine stock"
+},
+"BMA": {
+"name": "Banco Macro",
+"sector": "Financials",
+"type": "Argentine stock"
+},
+"BBAR": {
+"name": "BBVA Argentina",
+"sector": "Financials",
+"type": "Argentine stock"
+},
+"SUPV": {
+"name": "Grupo Supervielle",
+"sector": "Financials",
+"type": "Argentine stock"
+},
+"BYMA": {
+"name": "BYMA",
+"sector": "Financials",
+"type": "Argentine stock"
+},
+"VALO": {
+"name": "Grupo Valores",
+"sector": "Financials",
+"type": "Argentine stock"
+},
+"BHIP": {
+"name": "Banco Hipotecario",
+"sector": "Financials",
+"type": "Argentine stock"
+},
+"BPAT": {
+"name": "Banco Patagonia",
+"sector": "Financials",
+"type": "Argentine stock"
+},
+"YPFD": {
+"name": "YPF",
+"sector": "Energy",
+"type": "Argentine stock"
+},
+"PAMP": {
+"name": "Pampa Energía",
+"sector": "Energy",
+"type": "Argentine stock"
+},
+"CAPX": {
+"name": "Capex",
+"sector": "Energy",
+"type": "Argentine stock"
+},
+"OEST": {
+"name": "Oeste",
+"sector": "Energy",
+"type": "Argentine stock"
+},
+"CGPA2": {
+"name": "Camuzzi",
+"sector": "Energy",
+"type": "Argentine stock"
+},
+"TGSU2": {
+"name": "Transportadora Gas del Sur",
+"sector": "Utilities",
+"type": "Argentine stock"
+},
+"TGNO4": {
+"name": "Transportadora Gas del Norte",
+"sector": "Utilities",
+"type": "Argentine stock"
+},
+"CEPU": {
+"name": "Central Puerto",
+"sector": "Utilities",
+"type": "Argentine stock"
+},
+"EDN": {
+"name": "Edenor",
+"sector": "Utilities",
+"type": "Argentine stock"
+},
+"TRAN": {
+"name": "Transener",
+"sector": "Utilities",
+"type": "Argentine stock"
+},
+"METR": {
+"name": "Metrogas",
+"sector": "Utilities",
+"type": "Argentine stock"
+},
+"ECOG": {
+"name": "Ecogas",
+"sector": "Utilities",
+"type": "Argentine stock"
+},
+"DGCU2": {
+"name": "Distribuidora Gas Cuyana",
+"sector": "Utilities",
+"type": "Argentine stock"
+},
+"ALUA": {
+"name": "Aluar",
+"sector": "Materials",
+"type": "Argentine stock"
+},
+"TXAR": {
+"name": "Ternium Argentina",
+"sector": "Materials",
+"type": "Argentine stock"
+},
+"LOMA": {
+"name": "Loma Negra",
+"sector": "Materials",
+"type": "Argentine stock"
+},
+"HARG": {
+"name": "Holcim Argentina",
+"sector": "Materials",
+"type": "Argentine stock"
+},
+"TECO2": {
+"name": "Telecom Argentina",
+"sector": "Communication services",
+"type": "Argentine stock"
+},
+"CVH": {
+"name": "Cablevisión Holding",
+"sector": "Communication services",
+"type": "Argentine stock"
+},
+"COME": {
+"name": "Sociedad Comercial del Plata",
+"sector": "Industrials",
+"type": "Argentine stock"
+},
+"AUSO": {
+"name": "Autopistas del Sol",
+"sector": "Industrials",
+"type": "Argentine stock"
+},
+"IRSA": {
+"name": "IRSA",
+"sector": "Real estate",
+"type": "Argentine stock"
+},
+"CRES": {
+"name": "Cresud",
+"sector": "Real estate",
+"type": "Argentine stock"
+},
+"MOLI": {
+"name": "Molinos Río",
+"sector": "Consumer staples",
+"type": "Argentine stock"
+},
+"MOLA": {
+"name": "Molinos Agro",
+"sector": "Consumer staples",
+"type": "Argentine stock"
+},
+"MIRG": {
+"name": "Mirgor",
+"sector": "Consumer staples",
+"type": "Argentine stock"
+},
+"LEDE": {
+"name": "Ledesma",
+"sector": "Consumer staples",
+"type": "Argentine stock"
+},
+"AGRO": {
+"name": "Agrometal",
+"sector": "Consumer staples",
+"type": "Argentine stock"
+}
+}
