@@ -73,12 +73,12 @@ def main():
     assert page.count(script) == 1
     title, style = "<title>Portfolio tracker</title>", '<link rel="stylesheet" href="style.css">'
     assert page.count(title) == page.count(style) == 1
-    colour = json.loads((WEB / "manifest.json").read_text(encoding="utf-8"))["theme_color"]
+    app = json.loads((WEB / "manifest.json").read_text(encoding="utf-8"))
     policy = "default-src 'self'; connect-src 'self' https://data912.com https://api.argentinadatos.com; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
     head = (f'<meta http-equiv="Content-Security-Policy" content="{policy}">\n' if args.own else "") + (
         '<meta name="robots" content="noindex">\n<link rel="manifest" href="manifest.json">\n<link rel="apple-touch-icon" href="icon-green-180.png">\n'
-        f'<meta name="theme-color" content="{colour}">')
-    page = page.replace(title, f"{title}\n{head}").replace(style, f'{style}\n<link rel="stylesheet" href="web.css">').replace(script, f'<script type="module" src="start.js"></script>\n{script}')
+        f'<meta name="theme-color" content="{app["theme_color"]}">')
+    page = page.replace(title, f"<title>{app['name']}</title>\n{head}").replace(style, f'{style}\n<link rel="stylesheet" href="web.css">').replace(script, f'<script type="module" src="start.js"></script>\n{script}')
     (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
     with zipfile.ZipFile(out / "app.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for name in PYTHON:
