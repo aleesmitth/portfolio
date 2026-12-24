@@ -302,7 +302,16 @@ class Portfolio:
             for i in range(first, len(days)):
                 shares += (flow["in"][i] - flow["out"][i]) / series.at(days[i])
             alternative = shares * series.at(days[-1]) - opening - money_in + money_out
-            benchmarks[name] = {"index": line, "returns": daily, "twr": line[-1], "profit": alternative}
+            # The same purchases, but never selling. Only new money goes in: what's bought with
+            # the proceeds of a sale was already in the index
+            kept, net, added = opening / base, 0.0, 0.0
+            for i in range(first, len(days)):
+                net += flow["in"][i] - flow["out"][i]
+                if net > added:
+                    kept += (net - added) / series.at(days[i])
+                    added = net
+            benchmarks[name] = {"index": line, "returns": daily, "twr": line[-1], "profit": alternative,
+                                "kept": kept * series.at(days[-1]) - opening - added}
 
         invested, running = [], 0.0
         for i in range(len(days)):
@@ -313,11 +322,14 @@ class Portfolio:
         # sale and the next purchase is still part of the portfolio
         cash = [self.cash_usd(d) for d in days[span]]
 
+        # The user's own money in today's value. Without the cash it can't be told from past profits
+        put_in = total[-1] + cash[-1] - profit if self.scope == ALL and self.broker != BALANZ and self.ledger.cash else 0.0
+
         rate = xirr(cash_flows) if years > 0.08 else None
         return {
             "days": days[span], "value": [t + c for t, c in zip(total[span], cash)],
             "invested": [v + c for v, c in zip(invested[span], cash)], "index": index, "returns": returns, "gains": gains,
-            "opening": opening, "profit": profit, "income": income, "charges": charges, "fees": fees,
+            "opening": opening, "profit": profit, "put_in": put_in if put_in > 1 else None, "income": income, "charges": charges, "fees": fees,
             "price_gain": profit - income + charges + fees, "twr": index[-1], "years": years,
             "annualised": (1 + index[-1]) ** (1 / years) - 1 if years >= 1 and index[-1] > -1 else None,
             "xirr": rate, "average": mean(at_work) if at_work else 0.0, "benchmarks": benchmarks,

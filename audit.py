@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
+from itertools import accumulate
 from pathlib import Path
 
 import openpyxl
@@ -608,6 +609,8 @@ def audit_view(view, rate, period):
     put, took = sum(f[2] for f in late(flows)), sum(f[3] for f in late(flows))
     profit = total[-1] - opening - put + took + gained - spent
     c.same("profit", perf["profit"], profit, 0.02)
+    mine = opening + put - took - gained + spent + book.cash(end)
+    c.same("your own money in it", perf["put_in"], mine if view != "Balanz" and mine > 1 else None, 0.02)
     c.same("change on the last day", shown["day"]["gain"], gain)
     c.same("the last day is the last one with prices", shown["day"]["date"], max(
         d for k in in_statement for d in (*cache.get(f"ba:{k}", {}), *cache.get(f"d912:{k}", {}), max(cache["bench:SPY"]))))
@@ -637,6 +640,11 @@ def audit_view(view, rate, period):
         b = perf["benchmarks"][name]
         c.same(f"{name} return", b["twr"], line(calendar[-1]) / base - 1, 1e-6)
         c.same(f"{name} with the same money", b["profit"], shares * line(calendar[-1]) - opening - put + took, 0.02)
+        # Never selling: only what takes the money added past its highest point so far is new
+        added = list(accumulate(sum(f[2] - f[3] for f in flows if f[0] == i) for i in range(begin, len(calendar))))
+        most = list(accumulate(added, max, initial=0.0))
+        kept = opening / base + sum((b2 - a2) / line(calendar[begin + i]) for i, (a2, b2) in enumerate(zip(most, most[1:])))
+        c.same(f"{name} without ever selling", b["kept"], kept * line(calendar[-1]) - opening - most[-1], 0.02)
         for i in range(begin, len(calendar)):
             c.same(f"{name} {calendar[i]}", b["index"][i - begin], line(calendar[i]) / base - 1, 1e-6)
     c.done()
@@ -928,9 +936,11 @@ def audit_tickers(where, shown, book, lines, result, rate, end, dollar):
             # The line drawn beside it must move like SPY's own price
             ours = {d: v for d, v in zip(price, past["index"]) if d >= own[0]}
             spy = us_share("SPY")
-            for d, v in ours.items() if spy else ():
+            # Each file is saved on its own day, so only up to the last day both have
+            both = {d: v for d, v in ours.items() if spy and d <= max(spy.v)}
+            for d, v in both.items():
                 p.same(f"{k} S&P 500 value {d}", v / spy(d) / 10, 1, 0.02)  # a SPY share is about a tenth of it
-                p.same(f"{k} S&P 500 line {d}", v / ours[max(ours)] / (spy(d) / spy(max(ours))), 1, 0.01)
+                p.same(f"{k} S&P 500 line {d}", v / both[max(both)] / (spy(d) / spy(max(both))), 1, 0.01)
         # Decades back, a CEDEAR's chart must keep the same ratio to the US share
         saved = HISTORY / f"{k}.json"
         us = json.loads(saved.read_text(encoding="utf-8")).get("us") if saved.exists() else None

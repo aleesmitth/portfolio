@@ -291,6 +291,23 @@ class Hindsight(Case):
                           "bench:SPY": {"2026-03-02": 500, "2026-03-04": 550, "2026-03-10": 5000}})
         self.assertAlmostEqual(p.in_the_index()["MSFT"], 10)  # 10% on $100; what came later doesn't count
 
+    def test_index_never_sold_takes_only_new_money(self):
+        """$100 in, sold for $120, then $150 in: only $30 of it is new."""
+        trade = lambda day, code, n, pesos: [day, day, code, n, "MSFT CEDEAR", 10, abs(pesos) / 10, pesos, None, None]
+        file = self.ieb_file("2026-03-02", "2026-03-10", moves=[trade("2026-03-02", "CPRA", 1, -100000), trade("2026-03-04", "VTAS", 2, 120000), trade("2026-03-06", "CPRA", 3, -150000),
+            ["2026-03-02", "2026-03-02", "COBW", 4, None, None, None, 200000, None, None]])
+        ledger = importers.load([file])
+        raw = {"fx:ccl": {"2026-03-02": 1000}, "ba:MSFT": {"2026-03-02": 10000, "2026-03-04": 12000, "2026-03-06": 15000, "2026-03-10": 16000},
+               "bench:SPY": {"2026-03-02": 500, "2026-03-04": 400, "2026-03-06": 500, "2026-03-10": 600}}
+        with mock.patch.object(market, "read_cache", return_value={"raw": raw}):
+            view = lambda **o: Portfolio(ledger, market.Market(ledger), **o).performance()
+            r, shares_only = view(), view(scope="equity")
+        self.assertAlmostEqual(r["benchmarks"]["S&P 500"]["kept"], 26)  # 0.26 shares at 600, for $130
+        self.assertAlmostEqual(r["benchmarks"]["S&P 500"]["profit"], -10)
+        self.assertAlmostEqual(r["profit"], 30)
+        self.assertAlmostEqual(r["put_in"], 200)  # what was deposited: worth 230 now
+        self.assertIsNone(shares_only["put_in"])
+
     def test_movers_add_up_to_the_day(self):
         p, _ = self.sold({"ba:MSFT": {"2026-03-02": 11000, "2026-03-03": 11500, "2026-03-04": 12500, "2026-03-10": 12500}})
         gains = p.performance()["gains"]

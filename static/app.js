@@ -96,7 +96,7 @@ const period = () => ({ '1M': 'in the last month', '3M': 'in the last 3 months',
   || `since ${shortDate(state.first_day)}`);
 
 // ── Building blocks ─────────────────────────────────────────────────────────
-function card(title, note, body, tableOf) {
+function card(title, note, body, tableOf, about) {
   const content = el('div', {}, body);
   const tools = el('div', { class: 'card-tools' });
   if (tableOf) {
@@ -112,10 +112,27 @@ function card(title, note, body, tableOf) {
     tools.append(button);
   }
   return el('section', { class: 'card' }, el('div', { class: 'card-head' },
-    el('div', {}, el('h2', { text: title }), note && el('p', {}, note)), tools), content);
+    el('div', {}, el('h2', {}, title, about && help(title, ...about)), note && el('p', {}, note)), tools), content);
 }
 
-const tile = (label, value, note, sign) => el('div', { class: 'tile' }, el('div', { class: 'label', text: label }),
+// A "?" that opens an explanation. The browser closes it on a click elsewhere or Escape
+let helps = 0;
+function help(about, ...lines) {
+  const id = `help-${++helps}`, box = el('div', { class: 'help', id, popover: 'auto' }, el('strong', { text: about }), lines.filter(Boolean).map((t) => el('p', { text: t })));
+  const button = el('button', { class: 'what', type: 'button', text: '?', popovertarget: id, 'aria-label': `What “${about}” means` });
+  box.addEventListener('toggle', (e) => {
+    box.watch?.abort();
+    if (e.newState !== 'open') return;
+    const from = button.getBoundingClientRect(), size = box.getBoundingClientRect(), below = from.bottom + 8;
+    box.style.left = `${Math.max(8, Math.min(from.left - 24, innerWidth - size.width - 8))}px`;
+    box.style.top = `${Math.max(8, below + size.height > innerHeight - 8 ? from.top - size.height - 8 : below)}px`;
+    box.style.visibility = 'visible';  // hidden until it's in its place
+    addEventListener('scroll', () => { if (Math.abs(button.getBoundingClientRect().top - from.top) > 4) box.hidePopover(); }, { capture: true, signal: (box.watch = new AbortController()).signal });
+  });
+  return [button, box];
+}
+
+const tile = (label, value, note, sign, about) => el('div', { class: 'tile' }, el('div', { class: 'label' }, label, about && help(label, ...about)),
   el('div', { class: `value ${sign == null ? '' : tone(sign)}`, text: value }), note && el('div', { class: 'note' }, note));
 
 // columns: [{name, get, show, left}]; click a header to sort
@@ -147,26 +164,45 @@ const security = (key, extra) => el('span', {}, el('button', { class: 'link-name
 
 // ── Overview ────────────────────────────────────────────────────────────────
 function overview(later) {
-  const p = state.performance, sp = p.benchmarks['S&P 500'];
+  const p = state.performance, sp = p.benchmarks['S&P 500'], whole = state.filters.range === 'ALL', since = shortDate(p.days[0]);
+  const versus = (index) => `${money(Math.abs(p.profit - index))} ${p.profit < index ? 'behind' : 'ahead'}`;
   const out = [heroRow(p), el('div', { class: 'tiles' },
-    tile('Profit', signed(p.profit), `${period()}`, p.profit),
-    tile('Return', signedPercent(p.twr), sp ? `S&P 500: ${signedPercent(sp.twr)}` : 'time-weighted', p.twr),
+    tile('Profit', signed(p.profit), p.put_in ? `${signedPercent(p.profit / p.put_in)} on the ${money(p.put_in)} you ${whole ? 'put in' : 'had or added'} ${period()}` : period(), p.profit, p.put_in ? [
+      whole ? `You put in ${money(p.put_in)} and it’s worth ${money(state.total)} today. The difference is your profit: ${signed(p.profit)}, or ${signedPercent(p.profit / p.put_in)} of what you put in.`
+        : `Of the ${money(state.total)} you have today, ${signed(p.profit)} was made ${period()}. The other ${money(p.put_in)} is what you already had or added since, so you made ${signedPercent(p.profit / p.put_in)} on it.`,
+      'Money put in is what you added less what you took out. What you moved from Balanz counts at the price you paid for it.',
+      'It can differ a little from the deposits in Activity: it’s in dollars of the day you invested it, and pesos change value while they wait in cash.'] : [
+      'What you made on everything held or sold in this view: price changes, dividends and interest, less costs.']),
+    tile('Return', signedPercent(p.twr), sp ? `S&P 500: ${signedPercent(sp.twr)}` : 'time-weighted', p.twr, [
+      `How much $1 invested on ${since} and never touched would have grown. The chart below follows it day by day.`,
+      'It ignores how much money you had at each moment, so it’s the one to compare with an index. The % under Profit is different because there your larger amounts count for more.']),
     tile('Yearly return', signedPercent(p.xirr), p.xirr == null ? 'needs over a month of data' : 'on your own money (XIRR)', p.xirr),
-    sp && tile('Against the S&P 500', signed(p.profit - sp.profit), `it would have made ${signed(sp.profit)}`, p.profit - sp.profit),
+    sp && tile(`${p.profit < sp.kept ? 'Behind' : 'Ahead of'} the S&P 500`, signed(p.profit - sp.kept), `bought on the same days and never sold, it would have made ${signed(sp.kept)}`, p.profit - sp.kept, [
+      `What if you had put the same money into the S&P 500 on the same days, and never sold? It would have made ${signed(sp.kept)}. You made ${signed(p.profit)}, so you’re ${versus(sp.kept)}.`,
+      `${p.opening > 1 ? `It starts with what you already had invested before ${since}. ` : ''}Only new money buys the index: what you bought with the money from a sale was already in it.`,
+      `Selling the index on the days you sold too, it would have made ${signed(sp.profit)}, and you’d be ${versus(sp.profit)}.`,
+      'The index includes its dividends but no costs. Your profit already has your costs taken out.']),
     tile('Dividends and interest', cents(p.income), 'received'),
     tile('Costs', cents(p.fees + p.charges), `${cents(p.fees)} trading, ${cents(p.charges)} account`))];
 
   const lines = [{ name: 'Your portfolio', short: 'You', color: MINE, values: p.index, width: 2.5 }];
   Object.entries(p.benchmarks).forEach(([name, b]) => lines.push({ name, short: name, color: MARKET[name], values: b.index, width: 1.5 }));
   const growth = el('div', { class: 'chart' });
-  out.push(card('Return compared with the market', 'Time-weighted, in dollars: how each dollar invested grew, whatever you added or withdrew.', [legend(lines), growth],
+  out.push(card('Return compared with the market', `How much $1 invested on ${since} would have grown by each day, in dollars. Adding or taking out money doesn’t move your line, because each day’s % growth is multiplied by the next.`, [legend(lines), growth],
     () => table([{ name: 'Date', get: (r) => r.d, show: (r) => shortDate(r.d), left: true }, ...lines.map((s) => ({ name: s.name, get: (r) => s.values[r.i], show: (r) => signedPercent(s.values[r.i]) }))],
-      p.days.map((d, i) => ({ d, i })), { sort: 'Date', tall: true })));
+      p.days.map((d, i) => ({ d, i })), { sort: 'Date', tall: true }), [
+      'An example: you have $100 and it grows 10%, to $110. Your line shows +10%.',
+      'Then you add $1,000. You have $1,110, but nothing grew, so the line stays at +10%.',
+      'Then it all grows 0.1%. The line goes to +10.11%, which is 1.10 × 1.001.',
+      'That’s what makes it fair to compare with an index, where nobody adds or takes out money. It isn’t the % you made on all your money: that’s under Profit.',
+      'For the growth between two dates, divide instead of subtracting: from +20% to +50% is 1.50 ÷ 1.20, or +25%.']));
   later(() => lineChart(growth, { days: p.days, series: lines, zero: true, format: (v) => signedPercent(v), tick: (v, end) => (end ? signedPercent(v, 0) : percent(v, 0)), height: 300, label: `Portfolio return ${signedPercent(p.twr)} compared with benchmarks` }));
 
   const worth = [{ name: 'Portfolio value', color: MINE, values: p.value, width: 2.5 }, { name: 'Net money put in', color: PUT_IN, values: p.invested, dash: true, width: 1.5 }];
-  const gap = { above: { name: 'Profit', color: GAIN, shape: 'box' }, below: { name: 'Loss', color: LOSS, shape: 'box' }, format: (v) => signed(v) };
-  const lost = p.value.some((v, i) => v < p.invested[i]);
+  const gap = { above: { name: 'Profit', color: GAIN, shape: 'box' }, below: { name: 'Loss', color: LOSS, shape: 'box' },
+    format: (v, i) => signed(v) + (p.put_in && p.invested[i] > 1 ? ` (${signedPercent(v / p.invested[i])})` : '') };
+  const lost = p.value.some((v, i) => v < p.invested[i]), last = p.days.length - 1, made = p.value[last] - p.invested[last];
+  if (p.put_in && p.invested[last] > 1) worth[0].end = { text: signedPercent(made / p.invested[last]), color: css(made < 0 ? 'loss-ink' : 'gain-ink') };
   const value = el('div', { class: 'chart' });
   out.push(card('Value and money put in', `The coloured gap between the lines is your ${state.filters.range === 'ALL' ? 'profit or loss' : 'total profit or loss so far, not only this period’s'}. ${state.brokers.includes('IEB') && state.filters.broker !== 'Balanz' && state.filters.scope === 'all' ? 'Includes cash at IEB.' : 'Cash isn’t included, so both lines drop between a sale and the next purchase.'}`, [legend([...worth, gap.above, ...(lost ? [gap.below] : [])]), value],
     () => table([{ name: 'Date', get: (r) => r.d, show: (r) => shortDate(r.d), left: true }, ...worth.map((s) => ({ name: s.name, get: (r) => s.values[r.i], show: (r) => money(s.values[r.i]) }))],
@@ -585,7 +621,7 @@ function data() {
       'Returns measure money while it’s invested. Cash waiting between a sale and the next purchase doesn’t count, so holding cash neither helps nor hurts the percentage.',
       'Holdings moved from Balanz belong to the IEB portfolio from the day you bought them at Balanz, at the price you paid. The move isn’t a sale. “Closed at Balanz” has only what you both bought and sold there.',
       'Sales use the oldest purchase first (FIFO). Funds have no public quotes here, so they’re valued between the prices you paid and received. Bonds without a price history use today’s price too.',
-      '“Against the S&P 500” puts the same dollars, on the same days, into the index with dividends reinvested.',
+      'The comparison with the S&P 500 puts your new money into the index on the days you invested it and never sells, with dividends reinvested. For a single ticker, the money leaves the index when you sold.',
       `Prices come from Yahoo Finance and data912, exchange rates from ArgentinaDatos.${state.prices_updated ? ` Last updated ${new Date(state.prices_updated).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.` : ''}`,
     ].map((t) => el('li', { text: t }))))];
 }
@@ -741,7 +777,9 @@ async function openAsset(key) {
       h && tile('Value today', money(h.value), `${units(h.qty)} units, ${percent(h.weight)} of the portfolio`),
       h && tile('Unrealised', signed(h.unrealised), `${signedPercent(h.unrealised_pct)} on ${money(h.cost)}`, h.unrealised),
       h?.us && tile('US break-even', cents(h.us.breakeven), breakEvenNote(h)),
-      s?.ahead != null && tile('Against the S&P 500', signed(s.ahead), `it would have made ${signed(s.index)}`, s.ahead),
+      s?.ahead != null && tile(`${s.ahead < 0 ? 'Behind' : 'Ahead of'} the S&P 500`, signed(s.ahead), `the same money there would have made ${signed(s.index)}`, s.ahead, [
+        `What if each of these purchases had gone into the S&P 500 on the same day? It would have made ${signed(s.index)}, and this made ${signed(s.result)}.`,
+        'The money leaves the index on the day you sold those units, because from then on it was in something else. On Overview, the comparison with your whole portfolio never sells.']),
       tile('Result of sales', sales.length ? signed(sold) : '–', sales.length ? `${sales.length} ${sales.length === 1 ? 'sale' : 'sales'}` : 'none yet', sold),
       tile('Dividends', d.income ? cents(d.income) : '–')]));
     plot.after(...[

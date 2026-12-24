@@ -92,7 +92,8 @@ function bands(upper, lower, x, y) {
 }
 
 // ── Line chart ──────────────────────────────────────────────────────────────
-// series: [{name, short, color, values, area, dash, width, real: {values, format}}], the most important first;
+// series: [{name, short, color, values, area, dash, width, real: {values, format}, end: {text, color}}], the most important first;
+// end: what to add beside its last value;
 // real: what to write for a line that's drawn rescaled; markers: [{index, day, value, kind, text, also: {value, label}}]
 // onpick(index, close) is called on a click, close being how many points away still count as the same spot
 // gap: {above, below: {name, color}, format} fills between the first two series
@@ -102,7 +103,7 @@ export function lineChart(host, { days, series, format, tick, height = 280, zero
     const width = host.clientWidth;
     if (!width) return;
     const small = width < 520;
-    const m = { top: 14, right: small ? 12 : series.some((s) => s.short) ? 122 : 64, bottom: 26, left: 52 };
+    const m = { top: 14, right: small ? 12 : series.some((s) => s.short || s.end) ? 122 : 64, bottom: 26, left: 52 };
     const w = width - m.left - m.right, h = height - m.top - m.bottom;
     const all = series.flatMap((s) => s.values).concat(markers.map((k) => k.value), zero ? [0] : [], reference ? [reference.value] : [])
       .filter((v) => v != null);
@@ -154,7 +155,9 @@ export function lineChart(host, { days, series, format, tick, height = 280, zero
         const at = y(v);
         root.append(svg('circle', { cx: x(days.length - 1), cy: at, r: 4, fill: s.color, class: 'ring' }));
         if (taken.every((t) => Math.abs(t - at) > 15)) {
-          root.append(svg('text', { x: m.left + w + 9, y: at + 4, class: 'end-label' }, `${s.short ? `${s.short} ` : ''}${written(s, days.length - 1, (n) => tick(n, true))}`));
+          const text = svg('text', { x: m.left + w + 9, y: at + 4, class: 'end-label' }, `${s.short ? `${s.short} ` : ''}${written(s, days.length - 1, (n) => tick(n, true))}`);
+          if (s.end) text.append(svg('tspan', { dx: 6, fill: s.end.color }, s.end.text));
+          root.append(text);
           taken.push(at);
         }
       }
@@ -186,7 +189,7 @@ export function lineChart(host, { days, series, format, tick, height = 280, zero
       const apart = gap && series[0].values[current] - series[1].values[current], kind = gap && gap[apart < 0 ? 'below' : 'above'];
       showTip(clientX ?? box.left + x(current), clientY ?? box.top + height / 2, shortDate(days[current]), [
         ...series.map((s) => ({ color: s.color, value: s.values[current] == null ? '–' : written(s, current, format), label: s.name })),
-        ...(gap ? [{ color: kind.color, value: gap.format(apart), label: kind.name }] : []),
+        ...(gap ? [{ color: kind.color, value: gap.format(apart, current), label: kind.name }] : []),
         ...near.flatMap((k) => [{ value: k.kind, label: `${k.text}${k.day === days[current] ? '' : `, on ${shortDate(k.day)}`}` }, ...(k.also ? [k.also] : [])])]);
     };
     const leave = () => { cursor.setAttribute('visibility', 'hidden'); hideTip(); };
