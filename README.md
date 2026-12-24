@@ -16,10 +16,11 @@ out, to Yahoo Finance and data912 for prices; exchange rates come from Argentina
 - **Dollars at each day's rate.** Every purchase, sale, dividend and cost uses the rate of its own day (CCL, or MEP if chosen).
 - **Return** is time-weighted. **Yearly return** is XIRR, on the money while it was invested.
 - **Sales** use the oldest purchase first (FIFO).
-- **The main view is the IEB portfolio.** Holdings moved from Balanz are in it from the day they were bought at Balanz, at the price paid. "Closed at Balanz" has only what was bought and sold there, and the two add up to "Both".
+- **It works with IEB, Balanz or both.** With both, you can see each one or the two together.
+- **If you moved everything from Balanz to IEB**, it opens on the IEB portfolio. Holdings moved from Balanz are in it from the day they were bought at Balanz, at the price paid. "Closed at Balanz" has only what was bought and sold there, and the two add up to "Both".
 - **Balanz dividends** on a ticker that was partly moved are split by units held that day.
-- **S&P 500 comparison** on Overview puts your new money into the index on the days you invested it and never sells, dividends reinvested. Money from a sale that you invest again isn't new: it was already in the index. The "?" also gives the result of selling the index on your days.
-- **The % under Profit** is on the money you put in: today's value, cash included, less the profit. The "Value and money put in" chart gives the same % for any day.
+- **S&P 500 comparison** on Overview puts your new money into the index on the days you invested it and never sells, dividends reinvested. Money from a sale that you invest again isn't new: it was already in the index. The "?" also gives the result of copying your sales: selling the same dollars of the index each time you sold, and buying them back when you bought again.
+- **The % under Profit** is on the money you put in: today's value, cash included, less the profit. The "Your profit over time" chart gives the same % for any day, and can be drawn in % so that old gains are as visible as today's.
 - **Returns cover invested money only**, not idle cash.
 - **`Gastos` on Balanz dividends is ignored**: it repeats the dividend's value in pesos and isn't a cost.
 - **A ticker's own window** shows everything done in it at both brokers, even while you're looking at only one. Its chart goes back as far as Yahoo Finance does. Before your first trade a CEDEAR's line follows the US share price, converted to CEDEAR units, and prices from before a split are shown in today's units.

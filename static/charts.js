@@ -92,8 +92,8 @@ function bands(upper, lower, x, y) {
 }
 
 // ── Line chart ──────────────────────────────────────────────────────────────
-// series: [{name, short, color, values, area, dash, width, real: {values, format}, end: {text, color}}], the most important first;
-// end: what to add beside its last value;
+// series: [{name, short, color, values, area, dash, width, real: {values, format}, end: {text, color, alone}, base}], the most important first;
+// end: what to add beside its last value, or to write alone; base: the line the others are measured from, without a value at its end;
 // real: what to write for a line that's drawn rescaled; markers: [{index, day, value, kind, text, also: {value, label}}]
 // onpick(index, close) is called on a click, close being how many points away still count as the same spot
 // gap: {above, below: {name, color}, format} fills between the first two series
@@ -151,12 +151,12 @@ export function lineChart(host, { days, series, format, tick, height = 280, zero
       const taken = [];
       for (const s of series) {
         const v = s.values[s.values.length - 1];
-        if (v == null) continue;
+        if (v == null || s.base) continue;
         const at = y(v);
         root.append(svg('circle', { cx: x(days.length - 1), cy: at, r: 4, fill: s.color, class: 'ring' }));
         if (taken.every((t) => Math.abs(t - at) > 15)) {
-          const text = svg('text', { x: m.left + w + 9, y: at + 4, class: 'end-label' }, `${s.short ? `${s.short} ` : ''}${written(s, days.length - 1, (n) => tick(n, true))}`);
-          if (s.end) text.append(svg('tspan', { dx: 6, fill: s.end.color }, s.end.text));
+          const text = svg('text', { x: m.left + w + 9, y: at + 4, class: 'end-label' }, s.end?.alone ? '' : `${s.short ? `${s.short} ` : ''}${written(s, days.length - 1, (n) => tick(n, true))}`);
+          if (s.end) text.append(svg('tspan', { dx: s.end.alone ? 0 : 6, fill: s.end.color }, s.end.text));
           root.append(text);
           taken.push(at);
         }

@@ -142,9 +142,17 @@ def choose(value, allowed, default):
 
 
 def view(query, ledger):
-    """The IEB portfolio, what was closed at Balanz, or both. With one broker there's no choice."""
+    """IEB, Balanz, or both. With one broker there's no choice."""
     brokers = {s["broker"] for s in ledger.sources}
-    return choose(query.get("broker"), {ALL, *brokers}, importers.IEB) if len(brokers) > 1 else ALL
+    if len(brokers) < 2:
+        return ALL
+    whole = STORE.portfolio(choose(query.get("fx"), market.FX_SERIES, "ccl"))
+    return choose(query.get("broker"), {ALL, *brokers}, importers.IEB if all_moved(whole) else ALL)
+
+
+def all_moved(whole):
+    """Whether Balanz was left for IEB: holdings were moved and none is still there."""
+    return bool(whole.carried) and not any(lot["broker"] == importers.BALANZ for lot in whole.lots)
 
 
 def carried(p, ledger):
@@ -173,12 +181,12 @@ def state(query):
     if not ledger or not ledger.txns:
         return {"empty": True, "files": files}
     fx = choose(query.get("fx"), market.FX_SERIES, "ccl")
-    broker = view(query, ledger)
     scope = choose(query.get("scope"), {"equity"}, ALL)
     quotes = STORE.market(fx)
     if not quotes.fx:
         return {"empty": True, "files": files, "message": "Exchange rates couldn't be downloaded. Connect to the internet and press Refresh prices."}
 
+    broker = view(query, ledger)
     p, everything = STORE.portfolio(fx, broker, scope), STORE.portfolio(fx)
     start = range_start(query.get("range"), p.as_of)
     perf = p.performance(start)
@@ -191,7 +199,7 @@ def state(query):
         "files": [{**f, **next(({k: s[k] for k in ("broker", "rows", "from", "to")} for s in ledger.sources if s["file"] == f["name"]), {})}
                   for f in files],
         "filters": {"broker": broker, "scope": scope, "fx": fx, "range": choose(query.get("range"), {*RANGES, "YTD"}, "ALL")},
-        "brokers": sorted({s["broker"] for s in ledger.sources}),
+        "brokers": sorted({s["broker"] for s in ledger.sources}), "moved": bool(everything.carried), "all_moved": all_moved(everything),
         "as_of": p.as_of, "prices_updated": quotes.updated, "rate": quotes.fx.at(p.as_of), "first_day": p.days[0],
         "total": p.total[-1] + cash, "invested_value": p.total[-1], "cash": cash,
         "day": {"pct": day_return, "gain": perf["gains"][-1], "date": p.days[-1]},
@@ -236,8 +244,9 @@ def checks(ledger, fx, everything):
     if linked:
         done = {id(a) for a in everything._transfers.values() if not isinstance(a, list)}
         ok = all(id(t) in done for t in linked)
-        out.append({"name": "Transferred holdings have their Balanz buy price", "ok": ok, "detail":
-                    f"{sum(id(t) in done for t in linked)} of {len(linked)} transfers linked" + ("" if ok else ". Import the Balanz file covering them.")})
+        out.append({"name": "Transferred holdings have their original buy price", "ok": ok, "detail":
+                    f"{sum(id(t) in done for t in linked)} of {len(linked)} transfers linked" + ("" if ok else
+                    ". The rest count as bought on the day they arrived, at that day's price. If they came from Balanz, import its file.")})
     quoted = [(k, q) for k, q in quotes.quality.items() if ledger.assets[k]["type"] != importers.FUND]
     loose = [k for k, q in quoted if q["gap"] is None]
     out.append({"name": "Market prices agree with your own trades", "ok": not [k for k in loose if any(lot["asset"] == k for lot in everything.lots)],

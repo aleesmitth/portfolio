@@ -191,6 +191,24 @@ class Ieb(Case):
         self.assertTrue(found["Cash matches IEB"]["ok"], found)
         self.assertIn("120,000.00 here", found["Cash matches IEB"]["detail"])
 
+    def test_opens_on_ieb_only_when_everything_was_moved_there(self):
+        moved = balanz(10, "2026-01-05", "2026-02-05", 1000, 1500, out="Transferencia Externa / 9")
+        sold = balanz(30, "2026-01-05", "2026-01-30", 1000, 1100)
+        arrival = [["2026-02-05", "DETR", 7, None, "MSFT CEDEAR MICROSOFT", 10, 1500, 1000, 15000, 15]]
+        still_there = self.book("open.xlsx", {"resultados_por_realizado": [BALANZ_HEADER, moved],
+                                              "resultados_por_lotes_finales": [BALANZ_HEADER, balanz(5, "2026-01-06", None, 1000, None)]})
+        ieb, other = self.ieb_file("2026-02-01", "2026-03-10", deposits=arrival, units=[
+            ["MSFT CEDEAR MICROSOFT", "2026-02-05", "2026-02-05", "DETR", 7, None, 10, 1500, 10]]), self.ieb_file("2026-02-01", "2026-03-10", name="b.xlsx", moves=[
+            ["2026-02-05", "2026-02-05", "CPRA", 1, "MSFT CEDEAR", 10, 1500, -15000, None, None]])
+        self.addCleanup(app.STORE.__init__)
+        for files, expected in (([self.balanz_file(moved, sold), ieb], "IEB"), ([self.balanz_file(sold, name="sold.xlsx"), other], "all"),
+                                ([still_there, ieb], "all"), ([ieb], "all"), ([self.balanz_file(sold, name="only.xlsx")], "all")):
+            app.STORE.ledger, app.STORE.markets, app.STORE.portfolios = importers.load(files), {}, {}
+            with mock.patch.object(market, "read_cache", return_value={"raw": {"fx:ccl": {"2026-01-05": 1000}}}):
+                with self.subTest([name for _, name in files]):
+                    self.assertEqual(app.view({}, app.STORE.ledger), expected)
+                    self.assertEqual(app.view({"broker": "Balanz"}, app.STORE.ledger), "Balanz" if len(files) > 1 else "all")
+
     def test_ieb_view_has_the_balanz_buy_price_but_not_balanz_sales(self):
         moved = balanz(10, "2026-01-05", "2026-02-05", 1000, 1500, out="Transferencia Externa / 9")
         sold = balanz(30, "2026-01-05", "2026-01-30", 1000, 1100)
