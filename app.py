@@ -26,7 +26,7 @@ URL = f"http://{HOST}:{PORT}"
 ROOT = Path(__file__).parent
 STATIC, IMPORTS = ROOT / "static", ROOT / "data" / "imports"
 CONVERTER = ROOT / "ieb-converter" / "convert.py"
-TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css"}
+TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2"}
 MAX_BYTES = 60 * 1024 * 1024
 
 

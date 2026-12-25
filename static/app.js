@@ -7,7 +7,7 @@ const MINE = css('s1'), MOVED = [css('s1'), css('s1-2')], PUT_IN = css('own'), G
 const MARKET = { 'S&P 500': css('sp500'), 'Nasdaq 100': css('nasdaq') };
 
 // ── Formatting ──────────────────────────────────────────────────────────────
-// The eye at the top puts dots in place of every figure, so any figure shown has to go through here
+// The eye beside the total puts dots in place of every figure, so any figure shown has to go through here
 const mask = (figure) => (filters.hide ? '•••' : figure);
 // The same for a sentence that comes already written. Its dates and names like AL30 stay
 const maskText = (text) => (filters.hide ? text.replace(/\b\d\d\/\d\d\/\d{4}|\b\d(?:[\d,.]*\d)?/g, (found) => (found.includes('/') ? found : mask(found))) : text);
@@ -29,6 +29,16 @@ const days = (n) => (n >= 60 ? `${mask(Math.round(n / 30.4))} months` : `${mask(
 
 // ── State ───────────────────────────────────────────────────────────────────
 const TABS = { overview: 'Overview', holdings: 'Holdings', tickers: 'Tickers', performance: 'Performance', activity: 'Activity', data: 'Data' };
+const ICONS = {
+  overview: '<rect x="3.5" y="3.5" width="7" height="9" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.2"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.2"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.2"/>',
+  holdings: '<rect x="3" y="7.5" width="18" height="12.5" rx="1.8"/><path d="M8.5 7.5V5.8A1.8 1.8 0 0 1 10.3 4h3.4a1.8 1.8 0 0 1 1.8 1.8v1.7M3 13h18"/>',
+  tickers: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m20.5 20.5-4.9-4.9"/>',
+  performance: '<path d="m3 17 6-6 4 4 8-8.5M15.5 6.5H21V12"/>',
+  activity: '<path d="M4 8.5h15.5M15.5 4.5l4 4-4 4M20 15.5H4.5M8.5 11.5l-4 4 4 4"/>',
+  data: '<path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5M4 15v3.2A1.8 1.8 0 0 0 5.8 20h12.4a1.8 1.8 0 0 0 1.8-1.8V15"/>',
+  eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+};
+ICONS.closed = `${ICONS.eye}<path d="M4 3.5l16 17"/>`;
 const saved = (() => { try { return JSON.parse(localStorage.getItem('view')) || {}; } catch { return {}; } })();
 const filters = { range: 'ALL', broker: '', scope: 'all', fx: 'ccl', profitIn: 'Dollars', hide: false, ...saved };
 let state = null, messages = [], request = 0;
@@ -72,16 +82,20 @@ function setFilter(name, value) {
 function render() {
   hideTip();
   $('tabs').replaceChildren(...Object.entries(TABS).map(([key, name]) =>
-    el('button', { text: name, 'aria-current': tab() === key && 'page', onclick: () => { location.hash = key; } })));
-  $('refresh').hidden = $('hide').hidden = !state.files.length;
-  $('hide').classList.toggle('on', filters.hide);
-  $('hide').title = filters.hide ? 'Show numbers' : 'Hide numbers';
-  $('hide').setAttribute('aria-label', $('hide').title);
+    iconButton(key, name, { 'aria-current': tab() === key && 'page', onclick: () => { location.hash = key; } })));
+  $('where').textContent = TABS[tab()];
+  $('refresh').hidden = !state.files.length;
   const page = state.empty ? welcome : { overview, holdings, tickers, performance, activity, data }[tab()];
   // Cards are attached before their charts draw, because charts measure their width
   const later = [];
   $('main').replaceChildren(...[state.empty || ['data', 'tickers'].includes(tab()) ? null : filterRow(), ...page((fn) => later.push(fn))].filter(Boolean));
   later.forEach((fn) => fn());
+}
+
+function iconButton(icon, name, props) {
+  const button = el('button', { title: name, 'aria-label': name, ...props });
+  button.innerHTML = `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[icon]}</svg>`;
+  return button;
 }
 
 function segments(name, options) {
@@ -252,7 +266,8 @@ function overview(later) {
 function heroRow(p) {
   return el('div', { class: 'hero' }, el('div', {},
     el('div', { class: 'muted', text: 'Portfolio value' }),
-    el('div', { class: 'figure', text: money(state.total) }),
+    el('div', { class: 'total' }, el('div', { class: 'figure', text: money(state.total) }),
+      iconButton(filters.hide ? 'closed' : 'eye', filters.hide ? 'Show numbers' : 'Hide numbers', { id: 'hide', class: 'tool', onclick: hideOrShow })),
     el('div', {}, change(state.day.pct, `${signed(state.day.gain)} (${signedPercent(state.day.pct, 2)})`), el('span', { class: 'muted', text: ` on ${shortDate(state.day.date)}` }))),
   el('div', { class: 'muted small' },
     el('div', { text: state.cash ? `Includes ${money(state.cash)} in cash at IEB` : 'Cash not included' }),
@@ -839,17 +854,18 @@ async function openAsset(key) {
 $('detail').addEventListener('click', (e) => { if (e.target === $('detail')) $('detail').close(); });
 $('detail').addEventListener('close', hideTip);
 $('refresh').onclick = async () => {
-  $('refresh').disabled = true; $('refresh').textContent = 'Refreshing…';
+  $('refresh').disabled = true;  // it spins meanwhile
   await act(() => api('/api/refresh', {}));
-  $('refresh').disabled = false; $('refresh').textContent = 'Refresh prices';
+  $('refresh').disabled = false;
 };
-$('hide').onclick = () => {
+function hideOrShow() {
   const top = scrollY;
   filters.hide = !filters.hide;
   remember();
   render();
   scrollTo(0, top);  // the page is shorter for a moment while it's drawn again
-};
+  $('hide').focus({ preventScroll: true });  // it's a new button by now
+}
 addEventListener('hashchange', () => { if (state) { render(); scrollTo(0, 0); } });
 // Files can be dropped anywhere on the page
 addEventListener('dragover', (e) => { e.preventDefault(); document.querySelector('.drop')?.classList.add('over'); });

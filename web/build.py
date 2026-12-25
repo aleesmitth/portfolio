@@ -66,7 +66,7 @@ def main():
     args = ask.parse_args()
     out = args.folder
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("app.js", "charts.js", "style.css"):
+    for name in ("app.js", "charts.js", "style.css", "source-serif-600.woff2", "source-serif-license.txt"):
         shutil.copy(ROOT / "static" / name, out / name)
     page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
     script = '<script type="module" src="app.js"></script>'
@@ -76,7 +76,7 @@ def main():
     app = json.loads((WEB / "manifest.json").read_text(encoding="utf-8"))
     policy = "default-src 'self'; connect-src 'self' https://data912.com https://api.argentinadatos.com; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
     head = (f'<meta http-equiv="Content-Security-Policy" content="{policy}">\n' if args.own else "") + (
-        '<meta name="robots" content="noindex">\n<link rel="manifest" href="manifest.json">\n<link rel="apple-touch-icon" href="icon-green-180.png">\n'
+        '<meta name="robots" content="noindex">\n<link rel="manifest" href="manifest.json">\n<link rel="apple-touch-icon" href="icon-peak-180.png">\n'
         f'<meta name="theme-color" content="{app["theme_color"]}">')
     page = page.replace(title, f"<title>{app['name']}</title>\n{head}").replace(style, f'{style}\n<link rel="stylesheet" href="web.css">').replace(script, f'<script type="module" src="start.js"></script>\n{script}')
     (out / "index.html").write_text(page, encoding="utf-8", newline="\n")
@@ -93,8 +93,8 @@ def main():
         worker = "\n".join(lines)
     (out / "packages.json").write_text(json.dumps(packages), encoding="utf-8")
     (out / "worker.js").write_text(worker, encoding="utf-8", newline="\n")
-    for name in ("start.js", "offline.js", "web.css", "manifest.json", "icon-green-180.png", "icon-green-192.png", "icon-green-512.png",
-                 "icon-green-round-192.png", "icon-green-round-512.png"):
+    for name in ("start.js", "offline.js", "web.css", "manifest.json", "icon-peak-180.png", "icon-peak-192.png", "icon-peak-512.png",
+                 "icon-peak-round-192.png", "icon-peak-round-512.png"):
         shutil.copy(WEB / name, out / name)
     fill(out / "offline.js", "'python'", f"'python-{packages['pyodide']}'")
     # The page moves to a new version when this changes. Prices don't count.
