@@ -1,7 +1,7 @@
 // The web version: requests the PC version sends to its local server go to Python in a worker.
 const worker = new Worker('worker.js', { type: 'module' }), waiting = new Map();
 let count = 0, started = false;
-const show = (text) => { const main = document.getElementById('main'); if (!started && main) main.innerHTML = '<p class="muted"></p>', main.firstChild.textContent = text; };
+const show = (text) => { const main = document.getElementById('main'); if (!started && main) main.innerHTML = '<p class="loading"></p>', main.firstChild.textContent = text; };
 
 worker.onmessage = ({ data }) => {
   if (data.status) show(data.status);

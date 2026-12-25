@@ -11,8 +11,8 @@
   --gain-ink: light-dark(#0b7a43, #4fcf90); --loss-ink: light-dark(#c22f33, #ff8f8d);
   --warn-bg: light-dark(#fff6dd, #2d2510);
 }
-/* Only for the title. It comes with the page, so it looks the same on every device (licence in source-serif-license.txt) */
-@font-face { font-family: "Source Serif"; font-weight: 600; src: url(source-serif-600.woff2) format("woff2"); }
+/* For the title and the loading screen. It comes with the page, so it looks the same on every device (licence in geist-license.txt) */
+@font-face { font-family: Geist; font-weight: 500; src: url(geist-500.woff2) format("woff2"); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -27,7 +27,8 @@ button { cursor: pointer; }
 html { scroll-padding: 66px 0; } /* room for the strips at the top and the bottom */
 header { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
 .bar-top { max-width: 1280px; margin: 0 auto; padding: 0 24px; display: flex; align-items: center; justify-content: space-between; min-height: 58px; }
-.bar-top h1 { font: 600 27px/1.2 "Source Serif", Georgia, serif; letter-spacing: -.01em; margin-left: -1px; }
+.bar-top h1 { font: 500 24px/1.2 Geist, system-ui, sans-serif; letter-spacing: -.02em; margin-left: -1px; }
+.loading { font: 500 15px/1.5 Geist, system-ui, sans-serif; color: var(--ink-2); }
 nav { position: fixed; inset: auto 0 0; z-index: 5; display: flex; justify-content: center; background: var(--surface); border-top: 1px solid var(--line); } nav:empty { display: none; }
 nav button { flex: 0 1 88px; height: 58px; margin-top: -1px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-top: 2px solid transparent; color: var(--ink-2); }
 nav button:hover { color: var(--ink); } nav button:focus-visible { outline-offset: -4px; }
