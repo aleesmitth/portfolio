@@ -1,3 +1,10 @@
 /* Only for the web version: the top and bottom strips in the colours of the installed app (manifest.json). */
 header, nav { color-scheme: dark; background: #0b0b0b; color: var(--ink); }
 nav button[aria-current=page] { color: #35c07c; }
+
+/* Until it has started, only the logo on black, like the screen Android shows just before (same size as there) */
+.starting { background: #0b0b0b; } .starting header { display: none; }
+.starting main { position: fixed; inset: 0; max-width: none; padding: 0; opacity: 1; display: grid; place-items: center; }
+.starting main::before { content: ""; width: 116px; height: 88px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='108 140 304 232'%3E%3Cpath d='M108 372 217 214l30 43.5L168 372Z' fill='%23fff'/%3E%3Cpath d='M192 372 352 140l60 87v145h-60V227L252 372Z' fill='%2335c07c'/%3E%3C/svg%3E") center / contain no-repeat; }
+.starting .loading { position: absolute; inset: auto 0 14%; padding: 0 24px; text-align: center; text-wrap: balance; color: #9c9c9c; visibility: hidden; animation: late 0s 8s forwards; } @keyframes late { to { visibility: visible; } }
+.failed .loading { visibility: visible; animation: none; }

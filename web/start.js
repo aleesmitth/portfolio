@@ -1,15 +1,17 @@
 // The web version: requests the PC version sends to its local server go to Python in a worker.
 const worker = new Worker('worker.js', { type: 'module' }), waiting = new Map();
 let count = 0, started = false;
-const show = (text) => { const main = document.getElementById('main'); if (!started && main) main.innerHTML = '<p class="loading"></p>', main.firstChild.textContent = text; };
+// Only the logo shows at first (web.css): what it's doing appears if it takes long, and a failure right away
+const show = (text) => { const line = document.querySelector('.loading'); if (!started && line) line.textContent = text; };
+const fail = (text) => { show(text); document.body.classList.add('failed'); };
 
 worker.onmessage = ({ data }) => {
   if (data.status) show(data.status);
   else if (data.ready) started = true;
-  else if (data.failed) { show(`The tracker couldn’t start: ${data.failed}. Check the connection and reload the page.`); started = true; }
-  else { started = true; waiting.get(data.id)(JSON.parse(data.text)); waiting.delete(data.id); }
+  else if (data.failed) { fail(`The tracker couldn’t start: ${data.failed}. Check the connection and reload the page.`); worker.onmessage = null; } // it can’t answer anything after that
+  else { started = true; document.body.classList.remove('starting'); waiting.get(data.id)(JSON.parse(data.text)); waiting.delete(data.id); }
 };
-worker.onerror = (e) => show(`The tracker couldn’t start: ${e.message || 'this browser may be too old'}.`);
+worker.onerror = (e) => fail(`The tracker couldn’t start: ${e.message || 'this browser may be too old'}.`);
 
 globalThis.tracker = (path, body) => new Promise((resolve) => {
   waiting.set(++count, resolve);
