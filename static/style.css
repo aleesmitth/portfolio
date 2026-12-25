@@ -69,7 +69,7 @@ main.busy { opacity: .5; }
 .card-tools .quiet { padding: 3px 9px; font-size: 12.5px; }
 .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .columns > .card { margin: 0; } .columns { margin-bottom: 16px; }
-@media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } main { padding: 16px 14px 48px; } .bar-top { padding: 0 14px; gap: 4px 14px; } nav { order: 3; flex-basis: 100%; } .bar-top h1 { flex: 1; } .hero .figure { font-size: 40px; } }
+@media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } main { padding: 16px 14px 48px; } .bar-top { padding: 0 14px; gap: 4px 14px; display: grid; grid-template-columns: 1fr auto 1fr; } nav { order: 3; grid-column: 1 / -1; } #refresh { justify-self: end; white-space: nowrap; } .hero .figure { font-size: 40px; } }
 
 .chart { width: 100%; } .chart svg { display: block; touch-action: pan-y; }
 .grid { stroke: var(--grid); } .axis { stroke: var(--axis); }
