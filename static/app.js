@@ -28,7 +28,7 @@ const change = (v, text) => el('span', { class: tone(v), text });
 const days = (n) => (n >= 60 ? `${mask(Math.round(n / 30.4))} months` : `${mask(Math.round(n))} days`);
 
 // ── State ───────────────────────────────────────────────────────────────────
-const TABS = { overview: 'Overview', holdings: 'Holdings', tickers: 'Tickers', performance: 'Performance', activity: 'Activity', data: 'Data' };
+const TABS = { overview: 'Overview', holdings: 'Holdings', performance: 'Performance', activity: 'Activity', tickers: 'Tickers', data: 'Data' };
 const ICONS = {
   overview: '<rect x="3.5" y="3.5" width="7" height="9" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.2"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.2"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.2"/>',
   holdings: '<rect x="3" y="7.5" width="18" height="12.5" rx="1.8"/><path d="M8.5 7.5V5.8A1.8 1.8 0 0 1 10.3 4h3.4a1.8 1.8 0 0 1 1.8 1.8v1.7M3 13h18"/>',
