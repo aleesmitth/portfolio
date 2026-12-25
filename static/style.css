@@ -30,6 +30,7 @@ nav button:hover { color: var(--ink); }
 nav button[aria-current=page] { color: var(--ink); border-color: var(--s1); font-weight: 600; }
 .quiet { background: none; border: 1px solid var(--line); border-radius: 7px; padding: 5px 11px; }
 .quiet:hover { background: var(--hover); }
+#hide svg { display: block; width: 20px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; } #hide:not(.on) .slash { display: none; }
 main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 64px; transition: opacity .15s; }
 main.busy { opacity: .5; }
 

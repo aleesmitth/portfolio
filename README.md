@@ -8,6 +8,9 @@ A local web app that puts Balanz and IEB investments together, in dollars.
 2. Drop in IEB's "Resumen de Cuenta" PDFs and the Balanz results export.
 3. When you have newer files, import them too. Overlaps are counted once.
 
+The eye at the top puts dots in place of every figure, for when someone else can see the screen.
+Dates, names, colours and the shape of the charts stay. It's remembered on each device.
+
 Needs Python 3.10+. Imported copies are kept in `data/imports`. Only ticker symbols are sent
 out, to Yahoo Finance and data912 for prices; exchange rates come from ArgentinaDatos.
 
