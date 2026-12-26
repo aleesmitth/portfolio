@@ -79,11 +79,10 @@ main.busy { opacity: .5; }
 .tile .value { font-size: 23px; font-weight: 600; line-height: 1.3; }
 .tile .note { color: var(--ink-2); font-size: 12.5px; }
 .card { padding: 16px 18px; margin-bottom: 16px; min-width: 0; }
-.card-head { display: flex; justify-content: space-between; gap: 8px 16px; align-items: flex-start; margin-bottom: 10px; flex-wrap: wrap; }
-.card-head > div:first-child { flex: 1 1 260px; }
+.card-head { display: flex; justify-content: space-between; gap: 8px 16px; align-items: flex-start; margin-bottom: 10px; }
+.card-head > div:first-child { flex: 1 1 0; min-width: 0; }
 .card-head p { color: var(--ink-2); font-size: 13px; max-width: 78ch; }
-.card-tools { display: flex; gap: 8px; align-items: center; }
-.card-tools .quiet { padding: 3px 9px; font-size: 12.5px; }
+.card-tools .tool { margin: -10.5px -11px -10.5px 0; } .card-tools .icon { width: 22px; height: 22px; } /* level with the title, and as easy to tap as the rest */
 .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .columns > .card { margin: 0; } .columns { margin-bottom: 16px; }
 @media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } main { padding: 16px 14px 84px; } .bar-top { padding: 0 14px; } nav button { flex: 1; } .hero .figure { font-size: 40px; } }
@@ -172,17 +171,16 @@ tr.link { cursor: pointer; }
 .metric strong { font-variant-numeric: tabular-nums; } .metric p { grid-column: 1 / -1; color: var(--ink-2); font-size: 12.5px; }
 
 dialog { width: min(1180px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; background: var(--page); color: var(--ink); }
-dialog > .card-head { flex-wrap: nowrap; } dialog > .card-head > div:first-child { flex-basis: 0; }
 @media (max-width: 560px) { dialog .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } dialog .tile { padding: 10px 12px; } dialog .tile .value { font-size: 19px; } }
 dialog::backdrop { background: rgba(0,0,0,.45); }
 .back { display: none; }
 /* What each section shows */
 #sheet { width: min(540px, calc(100vw - 32px)); background: var(--surface); } .preferences { height: min(760px, calc(100vh - 48px)); }
 .preferences > .card-head { position: sticky; top: calc(-1 * var(--top)); z-index: 2; --top: 20px; --side: 22px; margin: calc(-1 * var(--top)) calc(-1 * var(--side)) 4px; padding: 16px var(--side) 12px; background: var(--surface); }
-.preferences > .segments { display: flex; margin-bottom: 4px; } .preferences > .segments button { flex: 1; padding-inline: 4px; white-space: nowrap; } .preferences h3 { margin: 16px 0 4px; } .preferences .more-figures { margin-top: 24px; margin-bottom: 8px; }
+.preferences > .segments { display: flex; margin-bottom: 4px; } .preferences > .segments button { flex: 1; padding-inline: 4px; white-space: nowrap; } .preferences h3 { margin: 8px 0 4px; } .preferences .more-figures { margin-top: 24px; margin-bottom: 8px; }
 .choices { list-style: none; margin: 0; padding: 0; } .choices > * { display: flex; gap: 6px; align-items: center; min-height: 54px; border-bottom: 1px solid var(--grid); background: var(--surface); } .choices > :last-child { border-bottom: 0; }
 .choices .sub { max-width: none; white-space: normal; line-height: 1.35; } .choices .now { flex: none; max-width: 40%; text-align: right; font-variant-numeric: tabular-nums; } .choices .now:not(.up, .down) { color: var(--ink-2); }
-.choices .add, .choices .remove { margin-left: -10px; } .choices .add { color: var(--s1); } .choices .grip { margin-right: -10px; cursor: grab; touch-action: none; } .choices .switch strong { font-weight: 500; }
+.choices .add, .choices .remove { margin-left: -10px; } .choices .add { color: var(--s1); } .choices .grip { margin-right: -10px; cursor: grab; touch-action: none; }
 .choices .held { position: relative; z-index: 1; background: var(--hover); border-radius: 10px; box-shadow: 0 2px 14px rgba(0,0,0,.35); } .choices .held .grip { cursor: grabbing; } .usual { display: block; margin: 20px auto 4px; }
 @media (max-width: 560px) {
   .filters { gap: 6px 8px; } .others { display: none; } .filters .more { display: grid; margin-right: -8px; } .filters .more.on { color: var(--s1); } .unusual { display: block; margin: -12px 0 16px; }

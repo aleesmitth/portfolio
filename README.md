@@ -26,8 +26,8 @@ out, to Yahoo Finance and data912 for prices; exchange rates come from Argentina
 - **The % under Profit** is on the money you put in: today's value, cash included, less the profit. The "Your profit over time" chart gives the same % for any day, and can be drawn in % so that old gains are as visible as today's.
 - **Returns cover invested money only**, not idle cash.
 - **`Gastos` on Balanz dividends is ignored**: it repeats the dividend's value in pesos and isn't a cost.
-- **The gear** at the top chooses what each section shows: which figures and in what order, out of about
-  50, and which charts and tables. Each device keeps its own choice.
+- **The gear** at the top chooses the cards with figures at the top of each section, and their order, out
+  of about 50. Each device keeps its own choice.
 - **A ticker's own window** shows everything done in it at both brokers, even while you're looking at only one. Its chart goes back as far as Yahoo Finance does. Before your first trade a CEDEAR's line follows the US share price, converted to CEDEAR units, and prices from before a split are shown in today's units.
 - **"US share"** beside each trade of a CEDEAR is where the US share was when you traded, with that day's close below. Brokers' files don't give the hour, so it's worked out from your CEDEAR price and that day's hourly quotes of both; against real 5-minute prices it was typically 0.14% off, and within 0.5% nine times in ten. Only the close is shown when that can't work: a price from the first moments of the day, before the CEDEAR caught up, or a trade paid in dollars. Both are adjusted for later splits, as charting sites do.
 - **"US break-even"** is the US share price at which your CEDEARs would be worth what they cost, purchase costs included. It assumes the CEDEAR follows the share from today's prices and exchange rate, and leaves out the cost of selling. **"What if the price moves?"** makes the same assumption.
