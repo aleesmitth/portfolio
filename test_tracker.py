@@ -485,6 +485,33 @@ class Hindsight(Case):
                           "bench:SPY": {"2026-03-02": 500, "2026-03-04": 550, "2026-03-10": 5000}})
         self.assertAlmostEqual(p.in_the_index()["MSFT"], 10)  # 10% on $100; what came later doesn't count
 
+    def test_never_selling_keeps_only_what_new_money_bought(self):
+        """MSFT for $100, sold for $120, and $150 of KO two days later: $30 of it is new, a fifth of the units.
+        MSFT splits after the sale. The money market fund the cash waited in isn't trading."""
+        trade = lambda day, code, n, what, qty, pesos: [day, day, code, n, what, qty, abs(pesos) / qty, pesos, None, None]
+        file = self.ieb_file("2026-03-02", "2026-03-10", moves=[trade("2026-03-02", "CPRA", 1, "MSFT CEDEAR", 10, -100000), trade("2026-03-04", "VTAS", 2, "MSFT CEDEAR", 10, 120000),
+            trade("2026-03-06", "CPRA", 3, "KO CEDEAR", 15, -150000), ["2026-03-02", "2026-03-02", "COBW", 4, None, None, None, 200000, None, None]])
+        ledger = importers.load([file])
+        raw = {"fx:ccl": {"2026-03-02": 1000}, "ba:MSFT": {"2026-03-02": 10000, "2026-03-04": 12000, "2026-03-06": 13000, "2026-03-09": 6500, "2026-03-10": 7000},
+               "split:ba:MSFT": {"2026-03-09": 2}, "ba:KO": {"2026-03-02": 9000, "2026-03-06": 10000, "2026-03-10": 11000}}
+        with mock.patch.object(market, "read_cache", return_value={"raw": raw}):
+            p = Portfolio(ledger, market.Market(ledger))
+        r = p.never_sold()
+        self.assertAlmostEqual(r["made"], 20 + 15)
+        self.assertAlmostEqual(r["kept"], (140 - 100) + 3)
+        self.assertEqual([(h["asset"], round(h["units"], 6), round(h["paid"], 6)) for h in r["holdings"]], [("MSFT", 20, 100), ("KO", 3, 30)])
+        since = p.never_sold(date(2026, 3, 4))  # it starts from what was held the day before
+        self.assertAlmostEqual(since["made"], 20 + 15)
+        self.assertAlmostEqual(since["kept"], (140 - 100) + 3)
+        self.assertIsNone(p.never_sold(date(2026, 3, 5)))  # nothing sold since then
+
+    def test_next_report_skips_the_days_gone_by(self):
+        soon, later = (date.today() + timedelta(days=n) for n in (0, 90))
+        p, _ = self.sold({"reports": {"MSFT": [["2020-01-29", "after"], [soon.isoformat(), "after"], [later.isoformat(), "around"]], "KO": [["2020-02-10", ""]]}})
+        self.assertEqual(p.market.next_report("MSFT"), {"day": soon.isoformat(), "when": "after"})
+        self.assertIsNone(p.market.next_report("KO"))
+        self.assertIsNone(p.market.next_report("SPY"))
+
     def test_index_never_sold_takes_only_new_money(self):
         """$100 in, sold for $120, then $150 in: only $30 of it is new."""
         trade = lambda day, code, n, pesos: [day, day, code, n, "MSFT CEDEAR", 10, abs(pesos) / 10, pesos, None, None]

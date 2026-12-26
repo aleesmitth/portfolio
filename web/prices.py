@@ -1,7 +1,7 @@
 """Downloads Yahoo Finance prices for the web version, which can't ask Yahoo itself.
 
     python web/prices.py FOLDER            recent daily prices, for during the day
-    python web/prices.py FOLDER --full     also long histories and trade moments, once a day
+    python web/prices.py FOLDER --full     also long histories, trade moments and earnings dates, once a day
 
 It always covers every ticker in assets.json, so what's published doesn't tell what anyone
 owns. Prices already in the folder fill in for a download that fails, and keep the trade
@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -50,6 +51,44 @@ def day_links(key):
     us, local = moments._hours(us_symbol(key), since), moments._hours(f"{key}.BA", since)
     links = {d.isoformat(): moments.link(us.get(d, []), bars) for d, bars in sorted(local.items()) if d < date.today()}
     return {d: [float(f"{x:.10g}") for x in link] for d, link in links.items() if link}
+
+
+def calendar(first, days):
+    """{symbol: {day: when}} of the companies that report from `first` on, in Yahoo's list for the whole
+    market. It has the days already confirmed and the past ones."""
+    midnight = lambda d: int(datetime(d.year, d.month, d.day, tzinfo=ZoneInfo("America/New_York")).timestamp() * 1000)
+
+    def ask(start, length):
+        # A few days bring the 100 companies most followed on each. One day alone, up to 1,000
+        size = "countPerDay=1000&getDataInOneDay=true" if length == 1 else "countPerDay=100"
+        return _get("https://query1.finance.yahoo.com/ws/screeners/v1/finance/calendar-events?modules=earnings&region=US&lang=en-US"
+                    f"&{size}&startDate={midnight(start)}&endDate={midnight(start + timedelta(days=length)) - 1}")["finance"]["result"]["earnings"]
+
+    out = {}
+    with ThreadPoolExecutor(4) as pool:
+        found = [d for week in pool.map(lambda n: ask(first + timedelta(days=n), 7), range(0, days, 7)) for d in week]
+        cut = {d["timestampString"] for d in found if d["totalCount"] > len(d["records"])}
+        found += [d for day in pool.map(lambda d: ask(date.fromisoformat(d), 1), sorted(cut)) for d in day]
+    for d in found:
+        for r in d["records"]:
+            out.setdefault(r["ticker"], {})[d["timestampString"]] = {"BMO": "before", "AMC": "after"}.get(r["startDateTimeType"], "")
+    return out
+
+
+def reports(symbols, today):
+    """{ticker: [[day, when], ...]} for the next months. Companies report in the same week every year, so
+    until a day is confirmed it's the same one of last year, marked "around"."""
+    year, near = timedelta(days=364), 28  # the same day of the week
+    real, last = calendar(today - timedelta(days=near), near + 100), calendar(today - year, 100)
+    out = {}
+    for symbol, key in symbols.items():
+        known = {date.fromisoformat(d): when for d, when in real.get(symbol, {}).items()}
+        guesses = [date.fromisoformat(d) + year for d in last.get(symbol, {})]
+        days = known | {g: "around" for g in guesses if all(abs((g - d).days) > near for d in known)}
+        ahead = [[d.isoformat(), when] for d, when in sorted(days.items()) if d >= today]
+        if ahead:
+            out[key] = ahead
+    return out
 
 
 def main():
@@ -118,6 +157,12 @@ def main():
         if full:
             long("^GSPC")
             list(pool.map(moment, cedears))
+    if full or not before("earnings.json"):
+        dates, ok = patient(reports, {us_symbol(k): k for k in cedears}, date.today())
+        if ok and dates:
+            save("earnings.json", {"updated": date.today().isoformat(), "dates": dates})
+        else:
+            failed.append("earnings dates")
     published = {s: f for s, f in found.items() if f}
     save("daily.json", {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                         "from": first_day, "symbols": published})

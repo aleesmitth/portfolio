@@ -5,6 +5,7 @@ each is checked against prices the user really traded at before being trusted:
   1. Yahoo Finance, the Buenos Aires listing (.BA), in pesos
   2. data912.com, in pesos
   3. the US share price x CCL / CEDEAR ratio, the ratio being fitted to the trades
+The days companies report earnings come in one list for every ticker (see web/prices.py).
 """
 
 import json
@@ -28,6 +29,7 @@ BENCHMARKS = {"SPY": "S&P 500", "QQQ": "Nasdaq 100"}
 TRUST = 0.08  # largest typical gap between a source and real trades
 WIDEST = 0.1  # between the buying and selling rate of a day that can be trusted
 IMPLIED = "US price x CCL"
+REPORTS = "https://aleesmitth.github.io/portfolio/prices/earnings.json"  # the web version's, once a day
 BONDS = {BOND, OTHER}  # what IEB doesn't name as a share is tried as a bond
 _lock = threading.Lock()
 
@@ -132,6 +134,7 @@ def update(assets, since, held, force=False):
                                   and abs(r["venta"] / r["compra"] - 1) < WIDEST}, casa)
         for symbol in BENCHMARKS:
             jobs[f"bench:{symbol}"] = (lambda s: _yahoo(s, since)[1], symbol)
+        jobs["reports"] = (lambda: _get(REPORTS)["dates"],)
         for key, a in assets.items():
             if a["type"] in (CEDEAR, STOCK):
                 jobs[f"ba:{key}"] = (lambda s: _yahoo(s + ".BA", since)[::2], key)
@@ -162,14 +165,16 @@ def update(assets, since, held, force=False):
                     stamps[key] = now.isoformat()
                 else:
                     failed.append(key)
-        if todo and len(failed) < len(todo):
+        prices = [k for k in todo if k != "reports"]
+        missed = [k for k in prices if k in failed]
+        if len(missed) < len(prices):
             cache["updated"] = now.isoformat()
         if todo:
             CACHE.parent.mkdir(exist_ok=True)
             temp = CACHE.with_suffix(".tmp")
             temp.write_text(json.dumps(cache), encoding="utf-8")
             temp.replace(CACHE)
-        return [f"Couldn't update {len(failed)} of {len(todo)} price series; the last saved ones are used."] if failed else []
+        return [f"Couldn't update {len(missed)} of {len(prices)} price series; the last saved ones are used."] if missed else []
 
 
 class Series:
@@ -213,6 +218,7 @@ class Market:
         # CEDEARs follow the US price at the CCL, whatever rate the user looks at
         self.ccl = Series(_parse(raw.get("fx:ccl", {})) or ledger.rates["ccl"]) or self.fx
         self.benchmarks = {name: Series(_parse(raw.get(f"bench:{s}", {}))) for s, name in BENCHMARKS.items()}
+        self.reports = raw.get("reports", {})
         self.splits = {}
         for t in ledger.txns:
             if t.kind == "split":
@@ -243,6 +249,11 @@ class Market:
     def today_units(self, key, day):
         """How many of today's units one unit held at the end of `day` has become."""
         return prod(f for when, f in self.split_days[key] if day < when)
+
+    def next_report(self, key):
+        """The next day the company reports earnings, and whether it's "before" the market opens, "after" it
+        closes, "around" that day when it isn't confirmed yet, or "" when only the day is known."""
+        return next(({"day": day, "when": when} for day, when in self.reports.get(key, []) if day >= date.today().isoformat()), None)
 
     def us_move(self, key, before, day):
         """How much the US share behind a CEDEAR moved on a day, or None without a quote."""

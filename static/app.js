@@ -69,13 +69,16 @@ async function api(path, body) {
   return data;
 }
 
-const view = () => [filters.range, filters.broker, filters.scope, filters.fx].join();
-let viewed = '';  // which view the state is of
+// Holdings is about today, and Performance about everything since the first purchase, whatever period the others show
+const dated = () => !['holdings', 'performance'].includes(tab());
+const wants = () => ({ ...filters, range: dated() ? filters.range : 'ALL' });
+const view = () => { const { range, broker, scope, fx } = wants(); return [range, broker, scope, fx].join(); };
+let viewed = '', coming = null;  // which view the state is of, and which one has been asked for
 async function load() {
-  const mine = ++request, wanted = view();
+  const mine = ++request, wanted = coming = view();
   if (!updating || wanted !== viewed) $('main').classList.add('busy');
   try {
-    const next = await api(`/api/state?${new URLSearchParams(filters)}`);
+    const next = await api(`/api/state?${new URLSearchParams(wants())}`);
     if (mine !== request) return;
     const same = updating && JSON.stringify(next) === JSON.stringify(state), typing = document.activeElement?.matches('.search');
     [state, viewed, updating, trouble] = [next, wanted, false, ''];
@@ -90,13 +93,13 @@ async function load() {
       render();
     } else $('main').replaceChildren(el('div', { class: 'notice', text: err.message }));
   } finally {
-    if (mine === request) $('main').classList.remove('busy');
+    if (mine === request) { coming = null; $('main').classList.remove('busy'); }
   }
 }
 
 // The web version takes a few seconds to start, so it opens with what it showed last time. It's kept on this device, like the files
 function keep() {
-  if (!globalThis.tracker) return;
+  if (!globalThis.tracker || (!dated() && filters.range !== 'ALL')) return;  // it opens in Overview
   try {
     if (state.empty) localStorage.removeItem('last');
     else localStorage.setItem('last', JSON.stringify({ version: globalThis.tracker.version, view: viewed, state }));
@@ -162,6 +165,7 @@ function moved() {
   places[shown] = scrollY;
   render();
   scrollTo(0, (touch.matches && places[tab()]) || 0);
+  if (view() !== (coming ?? viewed)) load();
 }
 
 // What opens over the page takes a step in the history, so that the phone's back button closes it
@@ -224,9 +228,10 @@ const RATES = [['ccl', 'Dollar CCL'], ['mep', 'Dollar MEP']], SCOPES = [['all', 
 const rateMenu = () => dropdown('fx', 'Exchange rate', RATES);
 const brokerPick = () => segments('broker', [...(state.all_moved ? [['IEB', 'IEB portfolio'], ['Balanz', 'Closed at Balanz']] : [['IEB', 'IEB'], ['Balanz', 'Balanz']]), ['all', 'Both']]);
 // On a narrow screen only the period stays in sight. The rest is behind a button, and what isn't as usual is written below
-// The period stays in sight when scrolling, except in Holdings: everything there is as of today
-const filterRow = () => [el('div', { class: `filters${tab() === 'holdings' ? '' : ' pinned'}` },
-  segments('range', ['1M', '3M', '6M', 'YTD', '1Y', 'ALL'].map((r) => [r, r === 'ALL' ? 'All' : r])),
+// The period stays in sight when scrolling. Where there's none to choose, it says what's shown instead
+const filterRow = () => [el('div', { class: `filters${dated() ? ' pinned' : ' still'}` },
+  dated() ? segments('range', ['1M', '3M', '6M', 'YTD', '1Y', 'ALL'].map((r) => [r, r === 'ALL' ? 'All' : r]))
+    : el('span', { class: 'when muted small', text: tab() === 'holdings' ? `As of ${shortDate(state.as_of)}` : `Since ${shortDate(state.first_day)}` }),
   iconButton('filters', 'More filters', { class: `tool more${unusual().length ? ' on' : ''}`, 'aria-haspopup': 'dialog', onclick: openFilters }),
   el('div', { class: 'others' }, both() && brokerPick(), dropdown('scope', 'Investments included', SCOPES), rateMenu())),
   unusual().length > 0 && el('p', { class: 'unusual muted small', text: unusual().join(' · ') })];
@@ -445,6 +450,7 @@ const FIGURES = {
     cost: ['What they cost', 'What you paid for what you hold', () => [money(sumOf(state.holdings, 'cost')), 'at each purchase day’s rate']],
     unrealised: ['Unrealised result', 'Gain or loss on what you still hold', () => { const cost = sumOf(state.holdings, 'cost'), open = sumOf(state.holdings, 'unrealised'); return [signed(open), cost ? signedPercent(open / cost) : '', open]; }],
     largest: ['Largest holding', 'How much of the total is in one', () => { const [top] = state.holdings; return [top ? `${narrow.matches && top.ticker ? `${top.ticker} ` : ''}${percent(top.weight, 0)}` : '–', top?.name]; }],
+    report: ['Next earnings', 'Which holding reports next', () => { const [r] = reporting(); return r && [`${named(r.key)} ${dayMonth(r.report.day)}`, [inDays(until(r.report.day)), REPORTED[r.report.when]].filter(Boolean).join(', ')]; }],
     three: ['Three largest', 'How much of the total they are', () => { const top = state.holdings.slice(0, 3); return state.holdings.length > 3 && [percent(sumOf(top, 'weight'), 0), top.map((r) => r.ticker || r.name).join(', ')]; }],
     cash: ['Cash at IEB', 'Not invested', () => hasIEB() && state.filters.scope === 'all' && [money(state.cash)]],
     best: ['Best holding', 'The one that gained the most, in %', () => ofHolding(extreme(state.holdings, 'unrealised_pct', 1), 'unrealised_pct', 0, (r) => `${signed(r.unrealised)} since you bought it`)],
@@ -568,7 +574,7 @@ function reorder(list, box, done) {
 // ── Overview ────────────────────────────────────────────────────────────────
 function overview(later) {
   const p = state.performance, since = shortDate(p.days[0]);
-  const out = [mismatch(), heroRow(p), oldStatement(), myFigures()];
+  const out = [mismatch(), heroRow(p), oldStatement(), reportingSoon(), myFigures()];
   const lines = [{ name: 'Your portfolio', short: 'You', color: MINE, values: p.index, width: 2.5 }];
   Object.entries(p.benchmarks).forEach(([name, b]) => lines.push({ name, short: name, color: MARKET[name], values: b.index, width: 1.5 }));
   const growth = el('div', { class: 'chart' });
@@ -623,6 +629,30 @@ function oldStatement() {
   const last = state.files.filter((f) => f.broker === 'IEB').map((f) => f.to).sort().at(-1);
   if (!hasIEB() || !last || Date.now() - Date.parse(last) < 32 * 864e5) return null;
   return el('p', { class: 'old muted small' }, `Your last IEB statement ends on ${shortDate(last)}, so anything newer isn’t counted. `, el('button', { text: 'Add a newer one', onclick: () => go('data') }));
+}
+
+// The days companies report earnings, which can move their price a lot
+const until = (iso) => Math.round((new Date(`${iso}T00:00`) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+const inDays = (n) => (n < 2 ? ['today', 'tomorrow'][n] : `in ${n} days`);
+const dayMonth = (iso) => shortDate(iso).slice(0, -5);
+const REPORTED = { before: 'before the market opens', after: 'after the market closes', around: 'not confirmed yet' };
+const reportDay = (r) => `${r.when === 'around' ? 'around ' : ''}${dayMonth(r.day)}`;
+const reporting = () => state.holdings.map((h) => ({ ...h, report: state.reports[h.key] })).filter((h) => h.report && until(h.report.day) >= 0)
+  .sort((a, b) => (a.report.day < b.report.day ? -1 : a.report.day > b.report.day ? 1 : b.value - a.value));
+function reportingSoon() {
+  const soon = reporting().filter((h) => until(h.report.day) <= 7);
+  return soon.length > 0 && el('p', { class: 'old muted small' }, 'Reporting earnings soon: ', soon.flatMap((h, i) => [i > 0 && '; ', el('button', { text: named(h.key), onclick: () => openAsset(h.key) }),
+    ` ${h.report.when === 'around' ? `around ${dayMonth(h.report.day)}` : [inDays(until(h.report.day)), REPORTED[h.report.when]].filter(Boolean).join(', ')}`]), '.');
+}
+function nextReports() {
+  const rows = reporting(), wait = (r) => inDays(until(r.report.day));
+  return rows.length > 0 && card('Next earnings', 'When each company you hold reports its results, which can move its price a lot. Until a company confirms the day, it’s an estimate from last year’s, shown as “around”. Index funds don’t report.', table([
+    { name: 'Security', get: (r) => named(r.key), show: (r) => security(r.key), left: true },
+    { name: 'Date', get: (r) => r.report.day, show: (r) => el('span', {}, reportDay(r.report), !narrow.matches && REPORTED[r.report.when] && el('span', { class: 'sub', text: REPORTED[r.report.when] })) },
+    { name: 'Days left', get: (r) => until(r.report.day), show: wait },
+    { name: 'Weight', get: (r) => r.weight, show: (r) => percent(r.weight) },
+  ], rows, { sort: 'Date', descending: false, onrow: (r) => openAsset(r.key), brief: { title: (r) => named(r.key), sub: (r) => [wait(r), REPORTED[r.report.when]].filter(Boolean).join(', '), value: 'Date',
+    note: (r) => `${percent(r.weight)} of the total`, has: ['Security', 'Days left'] } }));
 }
 
 function heroRow(p) {
@@ -713,7 +743,7 @@ function whatIf(rows) {
 
 function holdings() {
   const rows = state.holdings;
-  return [myFigures(), card('Open holdings', 'As they stand today, whatever the period above. Total result adds past sales and dividends of the same security. “US break-even” is the US share price at which you’d get back what you paid, purchase costs included, at today’s exchange rate and before the cost of selling. Select one to see its chart and trades.', table([
+  return [myFigures(), card('Open holdings', 'As they stand today. Total result adds past sales and dividends of the same security. “US break-even” is the US share price at which you’d get back what you paid, purchase costs included, at today’s exchange rate and before the cost of selling. Select one to see its chart and trades.', table([
     { name: 'Security', get: (r) => r.ticker || r.name, show: (r) => security(r.key, r.name), left: true },
     { name: 'Units', get: (r) => r.qty, show: (r) => units(r.qty) },
     { name: 'Avg. cost', get: (r) => r.average, show: (r) => cents(r.average) },
@@ -727,6 +757,7 @@ function holdings() {
     { name: 'Total result', get: (r) => r.total, show: (r) => change(r.total, signed(r.total)) },
   ], rows, { sort: 'Value', onrow: (r) => openAsset(r.key), brief: { title: (r) => r.ticker || r.name, sub: (r) => `${units(r.qty)} · ${r.name}`, value: 'Value',
     note: (r) => [change(r.day_pct, signedPercent(r.day_pct, 2)), ' last day'], has: ['Security', 'Units'] } })),
+  nextReports(),
   rows.length > 0 && whatIf(rows),
   state.carried.length > 0 && card('Brought from Balanz', `Moved to IEB on ${shortDate(state.carried[0].moved)}. Buy prices are what you paid at Balanz, with commission, at the rate of each purchase day. Sales use the oldest units first.`, table([
     { name: 'Security', get: (r) => named(r.key), show: (r) => security(r.key), left: true },
@@ -760,12 +791,12 @@ function performance(later) {
         row('Recovery from the largest fall', r.recovered ? shortDate(r.recovered) : 'Not yet', `Now ${percent(r.drawdown_now)} from the peak.`),
         row('Correlation with the S&P 500', ratio(r.correlation), '1 moves together, 0 is unrelated.')]),
       card('Returns', null, [
-        row('Return for the period', signedPercent(p.twr), 'Time-weighted (TWR): the measure used to compare with funds and indexes.'),
-        row('The same, per year', p.annualised == null ? '–' : signedPercent(p.annualised), 'Shown for periods of a year or more.'),
+        row('Return since you started', signedPercent(p.twr), 'Time-weighted (TWR): the measure used to compare with funds and indexes.'),
+        row('The same, per year', p.annualised == null ? '–' : signedPercent(p.annualised), 'Shown once there’s a year of data.'),
         row('Yearly return on your money', signedPercent(p.xirr), 'XIRR: also reflects how much you had invested at each moment.'),
         row('Best day', `${signedPercent(r.best_day[0])}`, shortDate(r.best_day[1])),
         row('Worst day', `${signedPercent(r.worst_day[0])}`, shortDate(r.worst_day[1]))])));
-  } else out.push(el('p', { class: 'muted', text: 'Risk measures need at least a month of data. Choose a longer period.' }));
+  } else out.push(el('p', { class: 'muted', text: 'Risk measures need at least a month of data.' }));
   return out;
 }
 
@@ -903,7 +934,7 @@ function activity(later) {
     const brought = state.carried.filter((c) => c.moved >= state.performance.days[0]).reduce((t, c) => t + c.cost, 0);
     out.push(monthlyCard(later, 'Deposits and withdrawals', 'Money in and out of IEB. Holdings moved from another broker aren’t counted.', { Deposits: state.deposits.filter((d) => d.usd > 0), Withdrawals: state.deposits.filter((d) => d.usd < 0) }, MOVED, money, { sum: 'Net', more: brought ? [{ name: 'Also brought from Balanz, at cost', total: money(brought) }] : [] }));
   }
-  out.push(hindsight());
+  out.push(neverSold(), hindsight());
   const facts = (...pairs) => el('div', { class: 'facts', style: 'margin-bottom:10px' }, pairs.map(([k, v]) => el('span', {}, `${k} `, el('strong', {}, v))));
   const count = (n, word) => `${mask(n)} ${word}${n === 1 ? '' : 's'}`;
   out.push(card('Closed trades', 'Each side in dollars at the rate of its own day. Costs are already deducted.', [s && facts(['Total cost', money(s.cost)], ['Total proceeds', money(s.proceeds)], ['Total result', change(s.realised, `${signed(s.realised)} (${signedPercent(s.realised / s.cost)})`)]), table([
@@ -951,6 +982,25 @@ function brokerCosts() {
       el('p', { class: 'muted small', style: 'margin-top:8px', text: [brokers.some((b) => b.broker === 'Balanz') && 'Balanz charges a commission on every trade.', brokers.some((b) => b.broker === 'IEB') && 'IEB charges no commission: each trade pays only market rights and VAT, and there’s a fixed fee in the months you trade.', 'Funds have no listed fee; theirs is normally taken out of the price.'].filter(Boolean).join(' ') })),
     el('div', { class: 'table side-by-side' }, el('table', {}, el('thead', {}, line('th', '', (b) => b.broker)),
       el('tbody', {}, rows.map(([name, cell]) => line('td', name, cell)), el('tr', {}, el('td', { class: 'left' }, el('strong', { text: 'Total' })), brokers.map((b) => el('td', {}, el('strong', { text: cents(b.total) })))))))));
+}
+
+// All the buying and selling in one number: what was made, against having sold nothing
+function neverSold() {
+  const n = state.never_sold;
+  if (!n) return null;  // nothing was sold, which the next card says
+  const gap = n.made - n.kept, unsure = n.unsure.length > 0 && `${n.unsure.map(named).join(', ')} ${n.unsure.length > 1 ? 'are' : 'is'} left out, because today’s price isn’t confirmed.`;
+  return card('Did trading pay off?', `What your stocks and CEDEARs made ${period()}, against never having sold any. You’d still have what you held, and what the money you added bought.`, [
+    el('p', { style: 'margin-bottom:12px' }, gap < 0 ? 'By never selling, you’d have made ' : 'By trading, you made ', el('strong', {}, change(gap, money(Math.abs(gap)))), ' more.'),
+    bars([{ name: 'What you did', value: n.made }, { name: 'Never selling', value: n.kept }], { format: (v) => signed(v), signed: true })],
+  () => el('div', {}, el('h3', { text: 'What you’d hold today', style: 'margin-bottom:4px' }), table([
+    { name: 'Security', get: (r) => named(r.asset), show: (r) => security(r.asset), left: true },
+    { name: 'Units', get: (r) => r.units, show: (r) => units(r.units) },
+    { name: 'Cost', get: (r) => r.paid, show: (r) => money(r.paid) },
+    { name: 'Worth now', get: (r) => r.worth, show: (r) => money(r.worth) },
+    { name: 'Result', get: (r) => r.result, show: (r) => change(r.result, signed(r.result)) },
+  ], n.holdings, { sort: 'Worth now', tall: true, onrow: narrow.matches && ((r) => openAsset(r.asset)), brief: { title: (r) => named(r.asset), sub: (r) => `${units(r.units)} units`, value: 'Worth now', note: (r) => change(r.result, signed(r.result)), has: ['Security', 'Units'] } })), [
+    'If you bought something with the money of a sale, it isn’t in “Never selling”, because without the sale you couldn’t have bought it.',
+    'Both sides include the cost of trading and leave dividends out.', unsure].filter(Boolean));
 }
 
 // Whether each sale was a good call, seen from today
@@ -1190,7 +1240,9 @@ async function openAsset(key) {
         `What if each of these purchases had gone into the S&P 500 on the same day? It would have made ${signed(s.index)}, and this made ${signed(s.result)}.`,
         'The money leaves the index on the day you sold those units, because from then on it was in something else. On Overview, the comparison with your whole portfolio never sells.']),
       (sales.length > 0 || !narrow.matches) && figure('Result of sales', sales.length ? signed(sold) : '–', sales.length ? `${mask(sales.length)} ${sales.length === 1 ? 'sale' : 'sales'}` : 'none yet', sold),
-      (d.income || !narrow.matches) && figure('Dividends', d.income ? cents(d.income) : '–')));
+      (d.income || !narrow.matches) && figure('Dividends', d.income ? cents(d.income) : '–'),
+      d.report && until(d.report.day) >= 0 && figure('Next earnings', `${d.report.when === 'around' ? '~' : ''}${dayMonth(d.report.day)}`, [inDays(until(d.report.day)), REPORTED[d.report.when]].filter(Boolean).join(', '), null,
+        d.report.when === 'around' && ['It’s an estimate from the day it reported last year.'])));
     plot.after(...[
       h && whatIf([h]),
       d.operations.length > 0 && card('Your purchases and sales', `${both() ? 'At both brokers, in' : 'In'} dollars at each day’s rate. Trades on the same day are added together. Results already include costs.${d.us ? ` “US share” is where it was when you traded, worked out from your CEDEAR price (≈), with that day’s close below; both adjusted for later splits. It last closed at ${cents(d.us.price)} on ${shortDate(d.us.day)}.` : ''}`, operationsTable(d)),

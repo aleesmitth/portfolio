@@ -116,6 +116,7 @@ for module in (market, history, moments):
     module._get, module.ThreadPoolExecutor = get, Pool
 moments._download = published_moments
 market.MAX_AGE = timedelta(minutes=30)
+market.REPORTS = "prices/earnings.json"
 app.convert_pdf = convert_pdf
 
 

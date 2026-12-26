@@ -73,6 +73,32 @@ class Web(unittest.TestCase):
         days = [date(2026, 3, d) for d in (1, 2, 3, 9)]
         self.assertEqual(browser.published_moments("MSFT", days), {"2026-03-02": [1, 2, 3], "2026-03-03": None})
 
+    def test_earnings_dates_are_last_years_until_confirmed(self):
+        today = date(2027, 1, 20)
+        # What Yahoo's list has: KO only last year, JPM confirmed close to it, PEP already reported this quarter
+        listed = {"2026-01-14": [("JPM", "TAS")], "2026-01-27": [("KO", "TAS"), ("PEP", "TAS")], "2026-04-28": [("KO", "TAS")],
+                  "2027-01-12": [("PEP", "TAS")], "2027-01-22": [("JPM", "BMO"), ("OTHER", "AMC")]}
+
+        def answer(url):
+            asked = {k: v[0] for k, v in browser.parse_qs(browser.urlparse(url).query).items()}
+            start, end = (datetime.fromtimestamp(int(asked[k]) / 1000, timezone.utc) for k in ("startDate", "endDate"))
+            days, most = [], 1 if asked["countPerDay"] == "100" else 1000
+            for d, all_ in listed.items():
+                if start <= datetime.fromisoformat(f"{d}T12:00+00:00") <= end:
+                    rows = [{"ticker": t, "startDateTimeType": w} for t, w in all_]
+                    days.append({"timestampString": d, "totalCount": len(rows), "records": rows[:most]})
+            return {"finance": {"result": {"earnings": days}}}
+
+        with mock.patch.object(prices, "_get", side_effect=answer):
+            found = prices.reports({"KO": "KO", "JPM": "JPM", "PEP": "PEP", "BRK-B": "BRKB"}, today)
+        self.assertEqual(found, {"KO": [["2027-01-26", "around"], ["2027-04-27", "around"]], "JPM": [["2027-01-22", "before"]]})
+
+    def test_earnings_dates_come_from_this_site(self):
+        browser.needed.clear()
+        with self.assertRaises(browser.Missing):
+            browser.get(market.REPORTS)
+        self.assertEqual(browser.needed, {"prices/earnings.json"})
+
     def test_version_changes_with_the_code_and_only_then(self):
         with tempfile.TemporaryDirectory() as folder:
             copy = Path(folder) / "copy"

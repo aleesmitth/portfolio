@@ -12,7 +12,8 @@ The eye beside the total puts dots in place of every figure, for when someone el
 Dates, names, colours and the shape of the charts stay. It's remembered on each device.
 
 Needs Python 3.10+. Imported copies are kept in `data/imports`. Only ticker symbols are sent
-out, to Yahoo Finance and data912 for prices; exchange rates come from ArgentinaDatos.
+out, to Yahoo Finance and data912 for prices; exchange rates come from ArgentinaDatos. The days
+companies report earnings come from the web version's page, in one list for every ticker.
 
 ## How it calculates
 
@@ -35,6 +36,9 @@ out, to Yahoo Finance and data912 for prices; exchange rates come from Argentina
 - **Days the Argentine market was closed** are valued at the US price, using the usual relation between each CEDEAR and its share over all its quoted days. Against real quotes it's typically 0.2% off.
 - **Clicking a ticker's chart** shows your average cost at the end of that day, oldest units sold first.
 - **"Was selling a good call?"** compares what a sale brought in with today's value of the same units. Splits after the sale are taken into account, and a sale gets no verdict if its CEDEAR and US prices disagree.
+- **"Did trading pay off?"** compares what your stocks and CEDEARs made with never having sold any in the period. You'd still have what you held at its start, and what new money bought, the same idea as the S&P 500 comparison: a purchase paid for by a sale wouldn't have happened. Both sides include trading costs and leave dividends out, because those of shares already sold aren't known.
+- **"Next earnings"** has the days companies have confirmed. Until then it's an estimate, shown as "around": the same week as last year. Over a year of real dates that was the same day 57% of the time, and within a week 97%.
+- **Holdings and Performance have no period to choose.** Holdings is as of today, and Performance covers everything since your first purchase.
 - **A ticker against the S&P 500** puts each purchase's dollars in the index on the same day and takes them out when those units were sold, dividends included. The lines on its chart are prices only; the index is drawn from the ticker's starting price, with its real value written beside it.
 - **Colours mean the same in every chart:** blue is yours (your portfolio, what you deposit and withdraw), grey is what it's compared with (the indexes, the money put in, your average cost), green is gained or received and red is lost or paid. On price charts, ▲ is a purchase and ▼ a sale.
 - **"What each broker charges"** compares the two, so it always covers every trade at both, even while you're looking at only one. IEB charges no commission, but its list leaves out the post-trade rights, so the cost is the cash moved less the amount traded. IEB's fixed fee for each month with trades (`NDMP`) is shown apart from its other account charges (`ND`), which the statement doesn't explain. Balanz's file has no account fees, only the costs of trades, cauciones and dividends.
@@ -70,8 +74,8 @@ a statement can be added from any other app with its Share button, choosing Port
 Yahoo Finance refuses web pages, so a GitHub job (`.github/workflows/web.yml`) downloads its
 prices every half hour while the markets trade, and publishes them with the page. Each download
 replaces the one before, on GitHub and on your device; if one fails, the last prices stay. It covers every
-ticker in `assets.json`, so what's published doesn't tell what anyone owns. data912 and
-ArgentinaDatos are asked by the page itself. GitHub pauses scheduled jobs after 60 days
+ticker in `assets.json`, so what's published doesn't tell what anyone owns. Once a day it does the same
+with the days companies report earnings. data912 and ArgentinaDatos are asked by the page itself. GitHub pauses scheduled jobs after 60 days
 without changes to the repository, and sends an email with a button to turn them back on.
 
 To try it on this computer: `python web/build.py site`, `python web/prices.py site/prices`, then

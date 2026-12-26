@@ -38,6 +38,7 @@ class Portfolio:
         self.steps = defaultdict(list)  # (asset, broker) -> [(day, change in units, factor)]
         self.carried = []  # lots that came from Balanz, as they were on arrival
         self.trades = []  # buys and sells for the activity list
+        self.moves = []   # (day, asset, units, value) that came from elsewhere, or left, without being bought or sold
         self.warnings = []
         self._build()
         self._value()
@@ -106,6 +107,7 @@ class Portfolio:
                 else:
                     books[key].append({"asset": t.asset, "broker": t.broker, "qty": t.qty, "day": t.day, "cost": value, "fee": 0.0, "bought_at": t.broker})
                     self._flow(day, key, value, 0, 0)
+                    self.moves.append((day, t.asset, t.qty, value))
                 self.steps[key].append((day, t.qty, 1))
 
             elif t.kind == "split":
@@ -126,6 +128,8 @@ class Portfolio:
                 note = "Moved out" if t.kind == "transfer_out" else ""
                 if t.kind == "sell":
                     self.trades.append(self._trade(t, "Sell", value, fee))
+                else:
+                    self.moves.append((day, t.asset, -t.qty, value - fee))
                 self._sell(books[key], by_lot.get(t.lot), t, value - fee, fee, note)
 
             elif t.kind == "income":
@@ -497,6 +501,55 @@ class Portfolio:
                         "units_now": r["qty"] * self.market.today_units(r["asset"], r["sold"]), "worth": worth,
                         "saved": None if worth is None else r["proceeds"] - worth})
         return out
+
+    def never_sold(self, start=None):
+        """What the stocks and CEDEARs made, against having sold none of them in the period. Then you'd
+        have what you held at its start and what new money bought. What was bought with the money of a
+        sale you wouldn't have, so a day's purchases count only for what they add to the most ever put in.
+        Without dividends on either side: those of shares already sold aren't known. None without sales."""
+        first = min(bisect_left(self.days, start), len(self.days) - 1) if start else 0
+        equity = lambda key: self.ledger.assets[key]["type"] in EQUITY
+        days = defaultdict(lambda: {"Buy": [], "Sell": [], "moves": []})
+        for t in self.trades:
+            if equity(t["asset"]) and self._index(t["day"]) >= first:
+                days[t["day"]][t["side"]].append(t)
+        if not any(d["Sell"] for d in days.values()):
+            return None
+        for move in self.moves:
+            if equity(move[1]) and self._index(move[0]) >= first:
+                days[move[0]]["moves"].append(move)
+
+        kept, unsure = defaultdict(lambda: {"units": 0.0, "paid": 0.0, "worth": 0.0}), set()
+
+        def keep(key, day, qty, paid):
+            price, row = self.market.price_since(key, self.ledger.assets[key]["ccy"], day, self.as_of), kept[key]
+            if price is None:
+                unsure.add(key)
+            row["units"] += qty * self.market.today_units(key, day)
+            row["paid"] += paid
+            row["worth"] += qty * (price or 0.0)
+
+        if first:
+            for (key, _), units in self.units.items():
+                if equity(key) and units[first - 1]:
+                    keep(key, self.days[first - 1], units[first - 1], self.values[key, _][first - 1])
+        net = most = 0.0
+        for day, d in sorted(days.items()):
+            for _, key, qty, value in d["moves"]:
+                here = kept[key]["units"] / self.market.today_units(key, day)
+                part = min(1.0, here / -qty) if qty < 0 else 1.0
+                keep(key, day, qty * part, value * part if qty > 0 else -value * part)
+            spent = sum(t["usd"] + t["fee"] for t in d["Buy"])
+            net += spent - sum(t["usd"] - t["fee"] for t in d["Sell"])
+            for t in d["Buy"]:
+                part = max(net - most, 0.0) / spent
+                if part:
+                    keep(t["asset"], day, t["qty"] * part, (t["usd"] + t["fee"]) * part)
+            most = max(most, net)
+        rows = [{"asset": key, **row, "result": row["worth"] - row["paid"]} for key, row in kept.items() if key not in unsure and row["units"] > DUST]
+        return {"made": sum(c["profit"] - c["income"] for c in self.contributions(start) if c["type"] in EQUITY and c["key"] not in unsure),
+                "kept": sum(row["worth"] - row["paid"] for key, row in kept.items() if key not in unsure),
+                "holdings": sorted(rows, key=lambda r: -r["worth"]), "unsure": sorted(unsure)}
 
     def in_the_index(self, name="S&P 500"):
         """{asset: profit of putting each purchase's dollars in the index instead, on the

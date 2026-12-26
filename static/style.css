@@ -184,7 +184,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .choices .held { position: relative; z-index: 1; background: var(--hover); border-radius: 10px; box-shadow: 0 2px 14px rgba(0,0,0,.35); } .choices .held .grip { cursor: grabbing; } .usual { display: block; margin: 20px auto 4px; }
 @media (max-width: 560px) {
   .filters { gap: 6px 8px; } .others { display: none; } .filters .more { display: grid; margin-right: -8px; } .filters .more.on { color: var(--s1); } .unusual { display: block; margin: -12px 0 16px; }
-  .filters .segments { flex: 1; } .segments button { padding-block: 7px; } .filters .segments button { flex: 1; padding-inline: 4px; } .search { flex: 1 1 0; min-width: 0; padding-block: 9px; } .filters select { padding-block: 9px; }
+  .still { margin: -8px 0 6px; } .filters .segments, .filters .when { flex: 1; } .segments button { padding-block: 7px; } .filters .segments button { flex: 1; padding-inline: 4px; } .search { flex: 1 1 0; min-width: 0; padding-block: 9px; } .filters select { padding-block: 9px; }
   th { white-space: normal; vertical-align: bottom; }
   .hero { gap: 5px; margin-bottom: 14px; } .old { margin: -6px 0 14px; } .hero .small div { display: inline; } .hero .small div + div::before { content: " · "; } .hero .small div:nth-child(3) { display: none; }
   .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-bottom: 14px; background: var(--grid); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }

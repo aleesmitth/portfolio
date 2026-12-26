@@ -260,11 +260,11 @@ export function columnChart(host, { labels, series, format, tick, height = 220, 
   const draw = () => {
     const width = host.clientWidth;
     if (!width) return;
-    const m = { top: 12, right: 8, bottom: 26, left: 52 };
-    const w = width - m.left - m.right, h = height - m.top - m.bottom;
     const ups = labels.map((_, i) => series.reduce((t, s) => t + Math.max(s.values[i], 0), 0));
     const downs = labels.map((_, i) => series.reduce((t, s) => t + Math.min(s.values[i], 0), 0));
     const ticks = niceTicks(Math.min(0, ...downs), Math.max(0, ...ups), 4);
+    const m = { top: 12, right: 8, bottom: 26, left: Math.max(52, 10 + 7 * Math.max(...ticks.map((t) => tick(t).length))) };  // room for the longest amount
+    const w = width - m.left - m.right, h = height - m.top - m.bottom;
     const low = ticks[0], high = ticks[ticks.length - 1];
     const y = (v) => m.top + h - ((v - low) / (high - low)) * h;
     const slot = w / labels.length, bar = Math.min(24, Math.max(3, slot * 0.62));
@@ -273,10 +273,10 @@ export function columnChart(host, { labels, series, format, tick, height = 220, 
       root.append(svg('line', { x1: m.left, x2: m.left + w, y1: y(t), y2: y(t), class: t === 0 ? 'axis' : 'grid' }));
       root.append(svg('text', { x: m.left - 8, y: y(t) + 4, 'text-anchor': 'end', class: 'tick' }, tick(t)));
     }
-    const groups = [], opens = [], every = Math.ceil(labels.length / Math.max(2, Math.floor(w / 52)));
+    const groups = [], opens = [], every = Math.ceil(labels.length / Math.max(2, Math.floor(w / 52))), edge = width - 21;  // half a label from the side
     labels.forEach((name, i) => {
       const cx = m.left + slot * (i + 0.5);
-      if (i % every === 0) root.append(svg('text', { x: cx, y: height - 6, 'text-anchor': 'middle', class: 'tick' }, monthLabel(`${name}-01`)));
+      if (i % every === 0) root.append(svg('text', { x: Math.min(cx, edge), y: height - 6, 'text-anchor': 'middle', class: 'tick' }, monthLabel(`${name}-01`)));
       const rows = series.map((s) => ({ color: s.color, value: format(s.values[i]), label: s.name }));
       const group = svg('g', { class: 'column', tabindex: 0, role: 'img', 'aria-label': `${monthLabel(`${name}-01`)}: ${rows.map((r) => `${r.label} ${r.value}`).join(', ')}` });
       let above = 0, below = 0;

@@ -776,6 +776,34 @@ def audit_view(view, rate, period):
             c.same(f"{k} since {sold} against the US share", moved / (us(end) / us(sold)), 1, 0.12)
     c.done()
 
+    c = Check(where, "Did trading pay off: the same period without selling anything")
+    shares = [k for k in assets if kind_of[k] in ("CEDEAR", "Argentine stock")]
+    done, never = [x for x in book.trades if x[2] in shares and slot(x[0]) >= begin], shown["never_sold"]
+    c.same("there is a comparison", bool(never), any(x[1] == "Sell" for x in done))
+    if never:
+        price = lambda k: lines[k](end) / (1 if k in dollar else book.fx(end))
+        had, cost, put, most = defaultdict(float), defaultdict(float), 0.0, 0.0
+        for k in shares:
+            if begin and worth[k][begin - 1]:
+                had[k], cost[k] = book.units(k, calendar[begin - 1]) * after_splits(k, calendar[begin - 1]), worth[k][begin - 1]
+        for d in sorted({x[0] for x in done}):
+            bought = [x for x in done if x[0] == d and x[1] == "Buy"]
+            spent = sum(u + f for *_, u, f in bought)
+            put += spent - sum(u - f for when, side, *_, u, f in done if when == d and side == "Sell")
+            for _, _, k, _, q, u, f in bought:  # only what no sale had paid for
+                had[k] += q * after_splits(k, d) * max(put - most, 0) / spent
+                cost[k] += (u + f) * max(put - most, 0) / spent
+            most = max(most, put)
+        c.same("made by trading", never["made"], sum(worth[k][-1] - (worth[k][begin - 1] if begin else 0) for k in shares)
+               + sum(u - f if side == "Sell" else -u - f for _, side, *_, u, f in done), 0.02)
+        c.same("made by never selling", never["kept"], sum(had[k] * price(k) - cost[k] for k in had), 0.02)
+        c.same("holdings", sorted(x["asset"] for x in never["holdings"]), sorted(k for k in had if had[k] > 1e-6))
+        for x in never["holdings"]:
+            c.same(f"{x['asset']} units", x["units"], had[x["asset"]], 1e-6)
+            c.same(f"{x['asset']} cost", x["paid"], cost[x["asset"]])
+            c.same(f"{x['asset']} worth now", x["worth"], had[x["asset"]] * price(x["asset"]), 0.02)
+    c.done()
+
     if period == "ALL":
         c = Check(where, "What moved it: every holding, every day")
         for i, d in enumerate(calendar):

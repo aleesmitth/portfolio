@@ -206,7 +206,8 @@ def state(query):
         "day": {"pct": day_return, "gain": perf["gains"][-1], "date": p.days[-1]},
         "performance": perf, "holdings": p.holdings(), "contributions": p.contributions(start),
         "carried": carried(p, ledger), "tickers": tickers(everything, ledger), "closed": closed, "hindsight": p.with_hindsight(closed), "stats": trade_stats(closed),
-        "broker_costs": everything.broker_costs(start),
+        "never_sold": p.never_sold(start), "broker_costs": everything.broker_costs(start),
+        "reports": {h["key"]: r for h in p.holdings() if (r := quotes.next_report(h["key"]))},
         "trades": in_range(p.trades), "income": in_range(p.income), "charges": in_range(p.charges), "deposits": in_range(p.deposits),
         "assets": names, "checks": checks(ledger, fx, everything), "problems": STORE.problems + ledger.warnings + p.warnings}
 
@@ -397,7 +398,7 @@ def asset_detail(query):
         "lots": sorted((lot for lot in p.lots if lot["asset"] == key), key=lambda lot: lot["day"]),
         "operations": operations(p, ledger, key, links), "averages": averages(p, key), "us": quotes.us_close(key, date.today()),
         "summary": next((t for t in tickers(p, ledger) if t["key"] == key), None),
-        "income": sum(i["usd"] for i in p.income if i["asset"] == key)}
+        "income": sum(i["usd"] for i in p.income if i["asset"] == key), "report": quotes.next_report(key)}
 
 
 def asset_history(query):
