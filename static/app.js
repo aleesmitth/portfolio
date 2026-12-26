@@ -38,6 +38,9 @@ const ICONS = {
   activity: '<path d="M4 8.5h15.5M15.5 4.5l4 4-4 4M20 15.5H4.5M8.5 11.5l-4 4 4 4"/>',
   data: '<path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5M4 15v3.2A1.8 1.8 0 0 0 5.8 20h12.4a1.8 1.8 0 0 0 1.8-1.8V15"/>',
   filters: '<path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
+  add: '<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  remove: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+  grip: '<path d="M5 9.5h14M5 14.5h14"/>',
   back: '<path d="M20 12H4.5M11 5l-7 7 7 7"/>',
   eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
 };
@@ -183,6 +186,7 @@ function render() {
     iconButton(key, name, { 'aria-current': tab() === key && 'page', onclick: () => go(key) })));
   $('where').textContent = TABS[tab()];
   $('refresh').hidden = !state.files.length;
+  $('preferences').hidden = state.empty || !USUAL[tab()];
   working();
   const page = state.empty ? welcome : { overview, holdings, tickers, performance, activity, data }[tab()];
   // Cards are attached before their charts draw, because charts measure their width
@@ -231,6 +235,8 @@ function openFilters() {
   const choice = (name, pick) => el('div', { class: 'choice' }, el('h3', { text: name }), pick);
   $('sheet').replaceChildren(el('div', { class: 'card-head' }, el('h2', { text: 'Filters' }), el('button', { class: 'quiet', text: 'Done', onclick: () => $('sheet').close() })),
     ...[both() && choice('Broker', brokerPick()), choice('Investments', segments('scope', SCOPES)), choice('Exchange rate', segments('fx', RATES))].filter(Boolean));
+  $('sheet').className = '';
+  $('sheet').setAttribute('aria-label', 'Filters');
   openBox($('sheet'));
 }
 
@@ -317,7 +323,8 @@ function lines(columns, rows, { sort, descending, onrow, brief }) {
 
 // The figures at the top of a section. On a phone they go in one block, three across, so that the chart comes
 // sooner: the note and the explanation come up on tapping one
-const SHORT = { 'Dividends and interest': 'Dividends', 'Ahead of the S&P 500': 'Ahead of S&P', 'Behind the S&P 500': 'Behind S&P', 'Value of holdings': 'Value', 'What they cost': 'Cost', 'Unrealised result': 'Unrealised',
+const SHORT = { 'Portfolio value': 'Total value', 'Value in pesos': 'In pesos', 'Gain from prices': 'From prices', 'Money you put in': 'You put in', 'Cost per $100 traded': 'Cost per $100', 'Ahead of the Nasdaq 100': 'Over Nasdaq', 'Behind the Nasdaq 100': 'Under Nasdaq',
+  'Below the peak': 'From peak', 'Typical bad day': 'Bad day', 'Correlation with the S&P 500': 'Correlation', 'Best on the last day': 'Best last day', 'Worst on the last day': 'Worst last day', 'Purchases and sales': 'Trades', 'Dividends and interest': 'Dividends', 'Ahead of the S&P 500': 'Ahead of S&P', 'Behind the S&P 500': 'Behind S&P', 'Value of holdings': 'Value', 'What they cost': 'Cost', 'Unrealised result': 'Unrealised',
   'Largest holding': 'Largest', 'Beta to S&P 500': 'Beta', 'Positive months': 'Months up', 'Result of closed trades': 'Closed trades', 'Average time held': 'Time held', 'Result of sales': 'From sales' };
 function figure(label, value, note, sign, about) {
   if (!narrow.matches) return tile(label, value, note, sign, about);
@@ -350,43 +357,250 @@ const named = (key) => state.assets[key]?.ticker || state.assets[key]?.name || k
 const security = (key, extra) => el('span', {}, el('button', { class: 'link-name', text: named(key), onclick: (e) => { e.stopPropagation(); openAsset(key); } }),
   el('span', { class: 'sub', text: extra ?? state.assets[key]?.name ?? '' }));
 
+// Two cards in a row, or one across if the other isn't there
+function sideBySide(layout, ...cards) {
+  const list = cards.filter(Boolean);
+  return list.length > 1 ? el('div', { class: layout }, list) : list[0];
+}
+
+// ── The figures of each section ─────────────────────────────────────────────
+// Any of them can go at the top of any section (openPreferences). Each one is: name, what it is, and what gives
+// [value, note, sign, explanation, a label other than the name], or nothing when this view doesn't have it
+function against(name) {
+  const p = state.performance, index = p.benchmarks[name], since = shortDate(p.days[0]);
+  const versus = (other) => `${money(Math.abs(p.profit - other))} ${p.profit < other ? 'behind' : 'ahead'}`;
+  return index && [signed(p.profit - index.kept), `bought on the same days and never sold, it would have made ${signed(index.kept)}`, p.profit - index.kept, [
+    `What if you had bought the ${name} on the same days?`,
+    mini('', ['It made', 'You’re'], [['Never selling', signed(index.kept), versus(index.kept)], ['Selling when you did', signed(index.profit), versus(index.profit)]]),
+    p.opening > 1 && `It starts with what you already had invested on ${since}.`,
+    'The index includes dividends, but no trading costs.'], `${p.profit < index.kept ? 'Behind' : 'Ahead of'} the ${name}`];
+}
+const sumOf = (rows, key) => rows.reduce((t, r) => t + r[key], 0);
+const indexReturn = (name) => { const index = state.performance.benchmarks[name]; return index && [signedPercent(index.twr), `${period()}, with dividends`, index.twr]; };
+const months = () => Object.entries(state.performance.monthly).flatMap(([year, y]) => y.months.map((value, i) => ({ value, name: monthName(`${year}-${String(i + 1).padStart(2, '0')}`) }))).filter((m) => m.value != null);
+const ofMonth = (m) => m && [signedPercent(m.value), m.name, m.value];
+const extreme = (rows, key, sign) => rows.filter((r) => r[key] != null).sort((a, b) => sign * (b[key] - a[key]))[0];
+const ofHolding = (r, key, digits, note) => r && [`${r.ticker || r.name} ${signedPercent(r[key], digits)}`, note(r), r[key]];
+const ofDay = (found) => found && [signedPercent(found[0]), shortDate(found[1]), found[0]];
+const judged = () => state.stats?.count > 0 && state.stats;  // the sales that count for the win rate and its friends
+const FIGURES = {
+  Money: {
+    total: ['Portfolio value', 'What it’s all worth today', () => [money(state.total), state.cash ? `includes ${money(state.cash)} in cash at IEB` : 'cash not included']],
+    pesos: ['Value in pesos', 'The total, at today’s dollar rate', () => { const v = state.total * state.rate; return [`ARS ${mask(v >= 1e6 ? `${(v / 1e6).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}M` : v.toLocaleString('en-US', { maximumFractionDigits: 0 }))}`, `at the ${state.filters.fx.toUpperCase()} rate of ${shortDate(state.as_of)}`]; }],
+    day: ['Last day', 'What you gained or lost that day', () => [signed(state.day.gain), `${signedPercent(state.day.pct, 2)} on ${shortDate(state.day.date)}`, state.day.gain]],
+    profit: ['Profit', 'What you made, with dividends and costs', () => {
+      const p = state.performance, whole = state.filters.range === 'ALL', since = shortDate(p.days[0]);
+      return [signed(p.profit), p.put_in ? `${signedPercent(p.profit / p.put_in)} on the ${money(p.put_in)} you ${whole ? 'put in' : 'had or added'} ${period()}` : period(), p.profit, p.put_in ? [
+        ...(whole ? [
+          `You put in ${money(p.put_in)}. Today it’s worth ${money(state.total)}, so you ${p.profit < 0 ? 'lost' : 'made'} ${money(Math.abs(p.profit))}.`,
+        ] : [
+          p.profit < 0 ? `You have ${money(state.total)} today, after losing ${money(-p.profit)} ${period()}. Without that loss you’d have ${money(p.put_in)}.`
+            : `You have ${money(state.total)} today, and ${money(p.profit)} of it was made ${period()}. Without that you’d have ${money(p.put_in)}.`,
+          `That ${money(p.put_in)} is what you had on ${since}, counting any money you added or took out after.`,
+        ]),
+        whole && 'What you put in is the money you added, minus what you took out.'] : [
+        'What you made on everything held or sold in this view: price changes, dividends and interest, less costs.']];
+    }],
+    prices: ['Gain from prices', 'Profit before dividends and costs', () => { const p = state.performance; return [signed(p.price_gain), `${period()}, before dividends and costs`, p.price_gain, [
+      mini('', [''], [['Price changes', signed(p.price_gain, 2)], ['Dividends and interest', signed(p.income, 2)], ['Costs', signed(-(p.fees + p.charges), 2)], ['Profit', signed(p.profit, 2)]])]]; }],
+    putIn: ['Money you put in', 'What you added, minus what you took out', () => { const p = state.performance; return p.put_in && [money(p.put_in), state.filters.range === 'ALL' ? 'added, minus what you took out' : `what you had on ${shortDate(p.days[0])}, plus what you added after`]; }],
+    income: ['Dividends and interest', 'What you received', () => [cents(state.performance.income), 'received']],
+    costs: ['Costs', 'Commissions, taxes and charges', () => { const p = state.performance; return [cents(p.fees + p.charges), `${cents(p.fees)} trading, ${cents(p.charges)} account`]; }],
+    costRate: ['Cost per $100 traded', 'What each purchase or sale costs you', () => {
+      const trades = state.trades.filter((t) => state.assets[t.asset]?.type !== 'Fund'), traded = sumOf(trades, 'usd');
+      return traded > 0 && [cents(sumOf(trades, 'fee') / traded * 100), `on ${money(traded)} bought and sold ${period()}`, null, ['Commissions and taxes on trades. Funds aren’t counted, and neither are the broker’s account charges.']];
+    }],
+    rate: ['Dollar rate', 'Pesos per dollar today', () => [`ARS ${mask(state.rate.toLocaleString('en-US', { maximumFractionDigits: 0 }))}`, `${state.filters.fx.toUpperCase()} on ${shortDate(state.as_of)}`]],
+  },
+  Returns: {
+    twr: ['Return', 'How much each dollar grew', () => { const p = state.performance, sp = p.benchmarks['S&P 500']; return [signedPercent(p.twr), sp ? `S&P 500: ${signedPercent(sp.twr)}` : 'time-weighted', p.twr, [
+      `How much $1 invested on ${shortDate(p.days[0])} and never touched would have grown.${tab() === 'overview' && wanted('compared') ? ' The chart below follows it day by day.' : ''}`,
+      'It ignores how much money you had at each moment, so it’s the one to compare with an index. The % under Profit is different because there your larger amounts count for more.']]; }],
+    xirr: ['Yearly return', 'Per year, on your own money (XIRR)', () => { const { xirr } = state.performance; return [signedPercent(xirr), xirr == null ? 'needs over a month of data' : 'on your own money (XIRR)', xirr]; }],
+    sp500: ['Compared with the S&P 500', 'If you had bought it on the same days', () => against('S&P 500')],
+    nasdaq: ['Compared with the Nasdaq 100', 'If you had bought it on the same days', () => against('Nasdaq 100')],
+    sp500Return: ['S&P 500', 'Its own return', () => indexReturn('S&P 500')],
+    nasdaqReturn: ['Nasdaq 100', 'Its own return', () => indexReturn('Nasdaq 100')],
+    month: ['This month', 'Return so far this month', () => ofMonth(months().at(-1))],
+    bestMonth: ['Best month', 'The month with the highest return', () => ofMonth(extreme(months(), 'value', 1))],
+    worstMonth: ['Worst month', 'The month with the lowest return', () => ofMonth(extreme(months(), 'value', -1))],
+    bestDay: ['Best day', 'The day with the highest return', () => ofDay(state.performance.risk?.best_day)],
+    worstDay: ['Worst day', 'The day with the lowest return', () => ofDay(state.performance.risk?.worst_day)],
+    daysUp: ['Days up', 'How many days ended with a gain', () => {
+      const p = state.performance, moved = p.gains.filter((g, i) => g !== 0 || p.returns[i] !== 0), up = moved.filter((g) => g > 0).length;
+      return moved.length > 0 && [percent(up / moved.length, 0), `${mask(up)} of ${mask(moved.length)} days`];
+    }],
+  },
+  Risk: {
+    volatility: ['Volatility', 'How much it swings in a year', () => withRisk((r) => [percent(r.volatility, 0), 'yearly swing of returns'])],
+    sharpe: ['Sharpe ratio', 'Return for the risk taken', () => withRisk((r) => [ratio(r.sharpe), 'above 1 is good'])],
+    sortino: ['Sortino ratio', 'Like Sharpe, counting only bad swings', () => withRisk((r) => [ratio(r.sortino), 'like Sharpe, counting only bad swings', null, ['The return above a 4% risk-free rate, per unit of downward swing. Higher is better.']])],
+    fall: ['Largest fall', 'From a high to the low that followed', () => withRisk((r) => [percent(r.max_drawdown), `${shortDate(r.peak)} to ${shortDate(r.trough)}`, r.max_drawdown])],
+    fromPeak: ['Below the peak', 'How far it is today from its best point', () => withRisk((r) => [percent(r.drawdown_now), r.drawdown_now < -0.0005 ? 'today, from the best point of the period' : 'at its best point of the period', r.drawdown_now])],
+    badDay: ['Typical bad day', 'One day in twenty is worse than this', () => withRisk((r) => [percent(r.var95), 'one day in twenty was worse', r.var95, ['Also called the 95% value at risk.']])],
+    beta: ['Beta to S&P 500', 'How much it moves when the index does', () => withRisk((r) => [ratio(r.beta), 'below 1 moves less'])],
+    correlation: ['Correlation with the S&P 500', 'Whether they move together', () => withRisk((r) => [ratio(r.correlation), '1 moves together, 0 is unrelated'])],
+    monthsUp: ['Positive months', 'How many months ended with a gain', () => withRisk((r) => [`${mask(r.positive_months)} of ${mask(r.months)}`])],
+  },
+  Holdings: {
+    value: ['Value of holdings', 'What you hold today, without cash', () => [money(state.invested_value), `${mask(state.holdings.length)} open`]],
+    cost: ['What they cost', 'What you paid for what you hold', () => [money(sumOf(state.holdings, 'cost')), 'at each purchase day’s rate']],
+    unrealised: ['Unrealised result', 'Gain or loss on what you still hold', () => { const cost = sumOf(state.holdings, 'cost'), open = sumOf(state.holdings, 'unrealised'); return [signed(open), cost ? signedPercent(open / cost) : '', open]; }],
+    largest: ['Largest holding', 'How much of the total is in one', () => { const [top] = state.holdings; return [top ? `${narrow.matches && top.ticker ? `${top.ticker} ` : ''}${percent(top.weight, 0)}` : '–', top?.name]; }],
+    three: ['Three largest', 'How much of the total they are', () => { const top = state.holdings.slice(0, 3); return state.holdings.length > 3 && [percent(sumOf(top, 'weight'), 0), top.map((r) => r.ticker || r.name).join(', ')]; }],
+    cash: ['Cash at IEB', 'Not invested', () => hasIEB() && state.filters.scope === 'all' && [money(state.cash)]],
+    best: ['Best holding', 'The one that gained the most, in %', () => ofHolding(extreme(state.holdings, 'unrealised_pct', 1), 'unrealised_pct', 0, (r) => `${signed(r.unrealised)} since you bought it`)],
+    worst: ['Worst holding', 'The one that gained the least, in %', () => ofHolding(extreme(state.holdings, 'unrealised_pct', -1), 'unrealised_pct', 0, (r) => `${signed(r.unrealised)} since you bought it`)],
+    bestToday: ['Best on the last day', 'The holding that did best', () => ofHolding(extreme(state.holdings, 'day_pct', 1), 'day_pct', 1, (r) => `${signed(r.day)} on ${shortDate(state.as_of)}`)],
+    worstToday: ['Worst on the last day', 'The holding that did worst', () => ofHolding(extreme(state.holdings, 'day_pct', -1), 'day_pct', 1, (r) => `${signed(r.day)} on ${shortDate(state.as_of)}`)],
+  },
+  Trades: {
+    closed: ['Result of closed trades', 'What your sales made or lost', () => {
+      const s = state.stats, has = (type) => state.closed.some((c) => state.assets[c.asset].type === type), some = [has('Fund') && 'funds', has('Bond') && 'bonds'].filter(Boolean).join(' and ');
+      return s && [signed(s.realised), `${mask(s.sales)} sales${some ? `, ${some} included` : ''}`, s.realised];
+    }],
+    winRate: ['Win rate', 'How many sales made money', () => {
+      const s = judged(), funds = state.closed.filter((c) => state.assets[c.asset].type === 'Fund').length, conversions = s && s.sales - funds > s.count;
+      const aside = s && s.sales > s.count ? `; ${[funds && 'funds', conversions && 'same-day bond conversions'].filter(Boolean).join(' and ')} aside` : '';
+      return s && [percent(s.win_rate, 0), `${mask(s.wins)} of ${mask(s.count)} made money${aside}`];
+    }],
+    averageWin: ['Average win', 'Of the sales that made money', () => judged() && [money(judged().average_win), `average loss ${money(judged().average_loss)}`]],
+    averageLoss: ['Average loss', 'Of the sales that lost money', () => judged()?.average_loss != null && [money(judged().average_loss), `average win ${money(judged().average_win)}`, judged().average_loss]],
+    average: ['Average trade', 'What a sale makes, wins and losses together', () => { const s = judged(), made = s && (s.wins * (s.average_win || 0) + (s.count - s.wins) * (s.average_loss || 0)) / s.count; return s && [signed(made, 2), `over ${mask(s.count)} sales`, made]; }],
+    profitFactor: ['Profit factor', 'Gained for each $1 lost', () => judged() && [judged().profit_factor > 100 ? `Over ${mask(100)}` : ratio(judged().profit_factor, 1), 'gained per $1 lost']],
+    held: ['Average time held', 'From purchase to sale', () => judged() && [days(judged().held_days)]],
+    bestTrade: ['Best trade', 'The sale that made the most', () => { const s = judged(); return s && [named(s.best.asset), `${signed(s.best.pnl)}; worst ${named(s.worst.asset)}, ${signed(s.worst.pnl)}`]; }],
+    worstTrade: ['Worst trade', 'The sale that made the least', () => { const s = judged(); return s && [named(s.worst.asset), `${signed(s.worst.pnl)}, sold on ${shortDate(s.worst.sold)}`]; }],
+    trades: ['Purchases and sales', 'How many you made', () => { const bought = state.trades.filter((t) => t.side === 'Buy').length, sold = state.trades.length - bought; return [String(mask(state.trades.length)), `${mask(bought)} bought, ${mask(sold)} sold ${period()}`]; }],
+  },
+};
+const withRisk = (get) => state.performance.risk && get(state.performance.risk);
+const ALL_FIGURES = Object.assign({}, ...Object.values(FIGURES));
+const USUAL = { overview: ['profit', 'twr', 'xirr', 'sp500', 'income', 'costs'], holdings: ['value', 'cost', 'unrealised', 'largest', 'cash'],
+  performance: ['volatility', 'sharpe', 'fall', 'beta', 'monthsUp'], activity: ['closed', 'winRate', 'averageWin', 'profitFactor', 'held', 'bestTrade'] };
+const CARDS = {
+  overview: { compared: 'Return compared with the market', profit: 'Your profit over time', allocation: 'Allocation', contribution: 'Where the result came from' },
+  holdings: { open: 'Open holdings', whatIf: 'What if the price moves?', carried: 'Brought from Balanz' },
+  performance: { daily: 'Daily results', falls: 'Falls from the peak', months: 'Monthly returns', risk: 'Risk', returns: 'Returns' },
+  activity: { income: 'Dividends and interest', costs: 'Costs', brokers: 'What each broker charges', deposits: 'Deposits and withdrawals', hindsight: 'Was selling a good call?', closed: 'Closed trades', trades: 'Purchases and sales' },
+};
+
+// What was chosen for each section: {figures: which and in what order, off: the cards not wanted}. A section that isn't here is as usual
+const chosen = (() => { try { return JSON.parse(localStorage.getItem('cards')) || {}; } catch { return {}; } })();
+const myList = () => (chosen[tab()]?.figures || USUAL[tab()]).filter((id) => id in ALL_FIGURES);
+const wanted = (id) => !chosen[tab()]?.off?.includes(id);
+function choose(change) {
+  const next = { ...chosen[tab()], ...change };
+  if (!next.figures || String(next.figures) === String(USUAL[tab()])) delete next.figures;
+  if (!next.off?.length) delete next.off;
+  if (Object.keys(next).length) chosen[tab()] = next; else delete chosen[tab()];
+  localStorage.setItem('cards', JSON.stringify(chosen));
+  render();
+}
+function myFigures() {
+  const list = myList().map((id) => {
+    const [name, what, get] = ALL_FIGURES[id], [value, note, sign, about, label = name] = get() || [];
+    return value && figure(label, value, note || (narrow.matches && what), sign, about);  // on a phone every one says something when tapped
+  }).filter(Boolean);
+  return list.length > 0 && figures(...list);
+}
+
+let group = 'Money', part = 'Figures';
+function openPreferences() {
+  drawPreferences();
+  $('sheet').className = 'preferences';
+  $('sheet').setAttribute('aria-label', 'Preferences');
+  openBox($('sheet'));
+  $('sheet').scrollTop = 0;
+}
+function drawPreferences() {
+  const sheet = $('sheet'), again = (change) => { choose(change); drawPreferences(); };
+  const pick = (names, now, name, set) => el('div', { class: 'segments', role: 'group', 'aria-label': name }, names.map((n) => el('button', { text: n, 'aria-pressed': String(n === now), onclick: () => { set(n); drawPreferences(); } })));
+  const body = part === 'Figures' ? figureChoices(again) : cardChoices();
+  sheet.replaceChildren(el('div', { class: 'card-head' }, el('div', {}, el('h2', { text: 'Preferences' }), el('p', { text: `What ${TABS[tab()]} shows on this device` })), el('button', { class: 'quiet', text: 'Done', onclick: () => sheet.close() })),
+    pick(['Figures', 'Charts and tables'], part, 'What to choose', (n) => { part = n; }), ...body,
+    chosen[tab()] ? el('button', { class: 'quiet usual', text: `Put ${TABS[tab()]} back as it was`, onclick: () => again({ figures: null, off: null }) }) : '');
+
+  function figureChoices() {
+    const mine = myList();
+    const row = (id, icon, action, press, grip) => {
+      const [name, what, get] = ALL_FIGURES[id], found = get();
+      return el('li', { 'data-id': id }, iconButton(icon, `${action} ${name}`, { class: `tool ${icon}`, onclick: press }), el('span', { class: 'what-it-is' }, el('strong', { text: name }), el('span', { class: 'sub', text: found ? what : 'Not available in this view' })),
+        el('span', { class: `now ${found && found[2] != null ? tone(found[2]) : ''}`, text: found ? found[0] : '–' }), grip);
+    };
+    const list = el('ul', { class: 'choices' }, mine.map((id) => row(id, 'remove', 'Remove', () => { const at = mine.indexOf(id); again({ figures: mine.filter((x) => x !== id) }); focusOn(at); }, iconButton('grip', `Move ${ALL_FIGURES[id][0]}`, { class: 'tool grip' }))));
+    const focusOn = (at) => (sheet.querySelectorAll('.choices .remove')[at] || sheet.querySelector('.choices .add'))?.focus({ preventScroll: true });
+    reorder(list, sheet, () => again({ figures: [...list.children].map((li) => li.dataset.id) }));
+    const more = Object.keys(FIGURES[group]).filter((id) => !mine.includes(id));
+    return [el('h3', { text: mine.length ? 'Shown' : 'None shown' }), list, el('h3', { class: 'more-figures', text: 'Add more' }), pick(Object.keys(FIGURES), group, 'Kind of figure', (n) => { group = n; }),
+      more.length ? el('ul', { class: 'choices' }, more.map((id) => row(id, 'add', 'Add', () => {
+        // The list above grows by one, so what's under the finger is kept where it is
+        const at = () => sheet.querySelector('.more-figures').getBoundingClientRect().top, before = at();
+        again({ figures: [...mine, id] });
+        sheet.scrollTop += at() - before;
+        sheet.querySelector('.choices .add')?.focus({ preventScroll: true });
+      }))) : el('p', { class: 'muted', text: 'They’re all shown already.' })];
+  }
+  function cardChoices() {
+    const cards = Object.entries(CARDS[tab()]).filter(([id]) => (id !== 'carried' || state.carried.length) && (id !== 'deposits' || (hasIEB() && state.filters.scope === 'all')));
+    return [el('div', { class: 'choices' }, cards.map(([id, name]) => el('label', { class: 'switch' }, el('strong', { text: name }), el('input', { type: 'checkbox', role: 'switch', checked: wanted(id), onchange: (e) => {
+      const off = (chosen[tab()]?.off || []).filter((x) => x !== id);
+      choose({ off: e.target.checked ? off : [...off, id] });
+      drawPreferences();
+      [...sheet.querySelectorAll('.switch input')].find((_, i) => cards[i][0] === id).focus({ preventScroll: true });
+    } }))))];
+  }
+}
+
+// Rows that are dragged by their handle, or moved with the arrow keys on it. The others move around the one held, so that it keeps the finger
+function reorder(list, box, done) {
+  const middle = (row) => { const r = row.getBoundingClientRect(); return r.top + r.height / 2; };
+  // Otherwise the browser also takes it for a flick, and ignores a tap that comes right after
+  list.addEventListener('touchstart', (e) => { if (e.target.closest('.grip')) e.preventDefault(); }, { passive: false });
+  list.addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.grip'), row = grip?.closest('li');
+    if (!row || e.button) return;
+    e.preventDefault();
+    const hold = e.clientY - row.getBoundingClientRect().top, before = [...list.children].indexOf(row), end = new AbortController(), { signal } = end;
+    grip.setPointerCapture(e.pointerId);
+    row.classList.add('held');
+    grip.addEventListener('pointermove', ({ clientY: y }) => {
+      const edge = box.getBoundingClientRect();
+      if (y < edge.top + 100) box.scrollTop -= 8; else if (y > edge.bottom - 50) box.scrollTop += 8;
+      while (row.previousElementSibling && y < middle(row.previousElementSibling)) row.after(row.previousElementSibling);
+      while (row.nextElementSibling && y > middle(row.nextElementSibling)) row.before(row.nextElementSibling);
+      row.style.translate = '0';
+      row.style.translate = `0 ${y - hold - row.getBoundingClientRect().top}px`;
+    }, { signal });
+    const drop = () => { end.abort(); row.classList.remove('held'); row.style.translate = ''; if ([...list.children].indexOf(row) !== before) done(); };
+    grip.addEventListener('pointerup', drop, { signal });
+    grip.addEventListener('pointercancel', drop, { signal });
+  });
+  list.addEventListener('keydown', (e) => {
+    const row = e.target.closest('.grip')?.closest('li'), up = e.key === 'ArrowUp', other = row && (up ? row.previousElementSibling : e.key === 'ArrowDown' && row.nextElementSibling);
+    if (!other) return;
+    e.preventDefault();
+    if (up) row.after(other); else row.before(other);
+    const { id } = row.dataset;
+    done();
+    box.querySelector(`[data-id="${id}"] .grip`).focus();
+  });
+}
+
 // ── Overview ────────────────────────────────────────────────────────────────
 function overview(later) {
-  const p = state.performance, sp = p.benchmarks['S&P 500'], whole = state.filters.range === 'ALL', since = shortDate(p.days[0]);
-  const versus = (index) => `${money(Math.abs(p.profit - index))} ${p.profit < index ? 'behind' : 'ahead'}`;
-  const out = [heroRow(p), oldStatement(), figures(
-    figure('Profit', signed(p.profit), p.put_in ? `${signedPercent(p.profit / p.put_in)} on the ${money(p.put_in)} you ${whole ? 'put in' : 'had or added'} ${period()}` : period(), p.profit, p.put_in ? [
-      ...(whole ? [
-        `You put in ${money(p.put_in)}. Today it’s worth ${money(state.total)}, so you ${p.profit < 0 ? 'lost' : 'made'} ${money(Math.abs(p.profit))}.`,
-      ] : [
-        p.profit < 0 ? `You have ${money(state.total)} today, after losing ${money(-p.profit)} ${period()}. Without that loss you’d have ${money(p.put_in)}.`
-          : `You have ${money(state.total)} today, and ${money(p.profit)} of it was made ${period()}. Without that you’d have ${money(p.put_in)}.`,
-        `That ${money(p.put_in)} is what you had on ${since}, counting any money you added or took out after.`,
-      ]),
-      whole && 'What you put in is the money you added, minus what you took out.'] : [
-      'What you made on everything held or sold in this view: price changes, dividends and interest, less costs.']),
-    figure('Return', signedPercent(p.twr), sp ? `S&P 500: ${signedPercent(sp.twr)}` : 'time-weighted', p.twr, [
-      `How much $1 invested on ${since} and never touched would have grown. The chart below follows it day by day.`,
-      'It ignores how much money you had at each moment, so it’s the one to compare with an index. The % under Profit is different because there your larger amounts count for more.']),
-    figure('Yearly return', signedPercent(p.xirr), p.xirr == null ? 'needs over a month of data' : 'on your own money (XIRR)', p.xirr),
-    sp && figure(`${p.profit < sp.kept ? 'Behind' : 'Ahead of'} the S&P 500`, signed(p.profit - sp.kept), `bought on the same days and never sold, it would have made ${signed(sp.kept)}`, p.profit - sp.kept, [
-      'What if you had bought the S&P 500 on the same days?',
-      mini('', ['It made', 'You’re'], [['Never selling', signed(sp.kept), versus(sp.kept)], ['Selling when you did', signed(sp.profit), versus(sp.profit)]]),
-      p.opening > 1 && `It starts with what you already had invested on ${since}.`,
-      'The index includes dividends, but no trading costs.']),
-    figure('Dividends and interest', cents(p.income), 'received'),
-    figure('Costs', cents(p.fees + p.charges), `${cents(p.fees)} trading, ${cents(p.charges)} account`))];
-
+  const p = state.performance, since = shortDate(p.days[0]);
+  const out = [heroRow(p), oldStatement(), myFigures()];
   const lines = [{ name: 'Your portfolio', short: 'You', color: MINE, values: p.index, width: 2.5 }];
   Object.entries(p.benchmarks).forEach(([name, b]) => lines.push({ name, short: name, color: MARKET[name], values: b.index, width: 1.5 }));
   const growth = el('div', { class: 'chart' });
-  out.push(card('Return compared with the market', `How much $1 invested on ${since} would have grown. Adding or taking out money doesn’t move your line.`, [legend(lines), growth],
+  if (wanted('compared')) out.push(card('Return compared with the market', `How much $1 invested on ${since} would have grown. Adding or taking out money doesn’t move your line.`, [legend(lines), growth],
     () => table([{ name: 'Date', get: (r) => r.d, show: (r) => shortDate(r.d), left: true }, ...lines.map((s) => ({ name: s.name, get: (r) => s.values[r.i], show: (r) => signedPercent(s.values[r.i]) }))],
       p.days.map((d, i) => ({ d, i })), { sort: 'Date', tall: true }), [
       mini('An example', ['You have', 'Your line'], [['You deposit $100', '$100', '0%'], ['It grows 10%', '$110', '+10%'],
         ['You deposit $1,000', '$1,110', '+10%'], ['It all grows 10%', '$1,221', '+21%']], true),
       'It’s the same as 10% compounding twice. The S&P 500 and Nasdaq lines work the same way.']));
-  later(() => lineChart(growth, { days: p.days, series: lines, zero: true, format: (v) => signedPercent(v), tick: (v, end) => (end ? signedPercent(v, 0) : percent(v, 0)), height: 300, label: `Portfolio return ${signedPercent(p.twr)} compared with benchmarks` }));
+  if (wanted('compared')) later(() => lineChart(growth, { days: p.days, series: lines, zero: true, format: (v) => signedPercent(v), tick: (v, end) => (end ? signedPercent(v, 0) : percent(v, 0)), height: 300, label: `Portfolio return ${signedPercent(p.twr)} compared with benchmarks` }));
 
   const worth = [{ name: 'Portfolio value', color: MINE, values: p.value, width: 2.5 }, { name: 'Money you put in', color: PUT_IN, values: p.invested, dash: true, width: 1.5 }];
   const gap = { above: { name: 'Profit', color: GAIN, shape: 'box' }, below: { name: 'Loss', color: LOSS, shape: 'box' },
@@ -408,15 +622,15 @@ function overview(later) {
       ? { gap: { ...gap, format: (v, i) => signed(p.value[i] - p.invested[i]) }, format: (v) => signedPercent(v), tick: (v) => percent(v, 0), label: 'Profit or loss as a percentage of the money you put in' }
       : { gap, format: (v) => money(v), tick: compact, label: 'Portfolio value and the money you put in' }) });
   };
-  out.push(card('Your profit over time', about, [p.put_in && el('div', { style: 'margin-bottom:10px' }, pick), value],
+  if (wanted('profit')) out.push(card('Your profit over time', about, [p.put_in && el('div', { style: 'margin-bottom:10px' }, pick), value],
     () => table([{ name: 'Date', get: (r) => r.d, show: (r) => shortDate(r.d), left: true }, ...worth.map((s) => ({ name: s.name, get: (r) => s.values[r.i], show: (r) => money(s.values[r.i]) })),
       { name: 'Profit or loss', get: (r) => p.value[r.i] - p.invested[r.i], show: (r) => change(p.value[r.i] - p.invested[r.i], signed(p.value[r.i] - p.invested[r.i])) },
       p.put_in && { name: '%', get: (r) => part[r.i], show: (r) => change(part[r.i], signedPercent(part[r.i])) }].filter(Boolean),
       p.days.map((d, i) => ({ d, i })), { sort: 'Date', tall: true }), p.put_in && [
       mini('An example', ['Dollars', '%'], [['You deposit $1,000', '$0', '0%'], ['It grows to $1,100', '+$100', '+10%'], ['You deposit another $1,000', '+$100', '+5%']], true)]));
-  later(() => showIn(p.put_in ? filters.profitIn : 'Dollars'));
+  if (wanted('profit')) later(() => showIn(p.put_in ? filters.profitIn : 'Dollars'));
 
-  out.push(el('div', { class: 'columns' }, allocation(), contribution()));
+  out.push(sideBySide('columns', wanted('allocation') && allocation(), wanted('contribution') && contribution()));
   return out;
 }
 
@@ -514,15 +728,8 @@ function whatIf(rows) {
 }
 
 function holdings() {
-  const rows = state.holdings, sum = (k) => rows.reduce((t, r) => t + r[k], 0);
-  const cost = sum('cost'), open = sum('unrealised');
-  return [figures(
-    figure('Value of holdings', money(state.invested_value), `${mask(rows.length)} open`),
-    figure('What they cost', money(cost), 'at each purchase day’s rate'),
-    figure('Unrealised result', signed(open), cost ? signedPercent(open / cost) : '', open),
-    figure('Largest holding', rows[0] ? `${narrow.matches && rows[0].ticker ? `${rows[0].ticker} ` : ''}${percent(rows[0].weight, 0)}` : '–', rows[0]?.name),
-    hasIEB() && state.filters.scope === 'all' && figure('Cash at IEB', money(state.cash))),
-  card('Open holdings', 'As they stand today, whatever the period above. Total result adds past sales and dividends of the same security. “US break-even” is the US share price at which you’d get back what you paid, purchase costs included, at today’s exchange rate and before the cost of selling. Select one to see its chart and trades.', table([
+  const rows = state.holdings;
+  return [myFigures(), wanted('open') && card('Open holdings', 'As they stand today, whatever the period above. Total result adds past sales and dividends of the same security. “US break-even” is the US share price at which you’d get back what you paid, purchase costs included, at today’s exchange rate and before the cost of selling. Select one to see its chart and trades.', table([
     { name: 'Security', get: (r) => r.ticker || r.name, show: (r) => security(r.key, r.name), left: true },
     { name: 'Units', get: (r) => r.qty, show: (r) => units(r.qty) },
     { name: 'Avg. cost', get: (r) => r.average, show: (r) => cents(r.average) },
@@ -536,8 +743,8 @@ function holdings() {
     { name: 'Total result', get: (r) => r.total, show: (r) => change(r.total, signed(r.total)) },
   ], rows, { sort: 'Value', onrow: (r) => openAsset(r.key), brief: { title: (r) => r.ticker || r.name, sub: (r) => `${units(r.qty)} · ${r.name}`, value: 'Value',
     note: (r) => [change(r.day_pct, signedPercent(r.day_pct, 2)), ' last day'], has: ['Security', 'Units'] } })),
-  rows.length > 0 && whatIf(rows),
-  state.carried.length > 0 && card('Brought from Balanz', `Moved to IEB on ${shortDate(state.carried[0].moved)}. Buy prices are what you paid at Balanz, with commission, at the rate of each purchase day. Sales use the oldest units first.`, table([
+  rows.length > 0 && wanted('whatIf') && whatIf(rows),
+  state.carried.length > 0 && wanted('carried') && card('Brought from Balanz', `Moved to IEB on ${shortDate(state.carried[0].moved)}. Buy prices are what you paid at Balanz, with commission, at the rate of each purchase day. Sales use the oldest units first.`, table([
     { name: 'Security', get: (r) => named(r.key), show: (r) => security(r.key), left: true },
     { name: 'Units moved', get: (r) => r.qty, show: (r) => units(r.qty) },
     { name: 'Bought', get: (r) => r.from, show: (r) => (r.from === r.to ? shortDate(r.from) : el('span', {}, shortDate(r.from), el('span', { class: 'sub', text: `to ${shortDate(r.to)}` }))) },
@@ -552,37 +759,29 @@ function holdings() {
 
 // ── Performance ─────────────────────────────────────────────────────────────
 function performance(later) {
-  const p = state.performance, r = p.risk, out = [];
-  if (r) {
-    out.push(figures(
-      figure('Volatility', percent(r.volatility, 0), 'yearly swing of returns'),
-      figure('Sharpe ratio', ratio(r.sharpe), 'above 1 is good'),
-      figure('Largest fall', percent(r.max_drawdown), `${shortDate(r.peak)} to ${shortDate(r.trough)}`, r.max_drawdown),
-      figure('Beta to S&P 500', ratio(r.beta), 'below 1 moves less'),
-      figure('Positive months', `${mask(r.positive_months)} of ${mask(r.months)}`)));
-  }
-  out.push(dailyResults(p));
+  const p = state.performance, r = p.risk, out = [myFigures()];
+  if (wanted('daily')) out.push(dailyResults(p));
   const fall = el('div', { class: 'chart' });
-  out.push(card('Falls from the peak', 'How far the portfolio was below its best point so far. Zero means a new high.', fall,
+  if (wanted('falls')) out.push(card('Falls from the peak', 'How far the portfolio was below its best point so far. Zero means a new high.', fall,
     () => table([{ name: 'Date', get: (x) => x.d, show: (x) => shortDate(x.d), left: true }, { name: 'Below peak', get: (x) => p.drawdown[x.i], show: (x) => percent(p.drawdown[x.i]) }], p.days.map((d, i) => ({ d, i })), { sort: 'Date', tall: true })));
-  later(() => lineChart(fall, { days: p.days, series: [{ name: 'Below peak', color: LOSS, values: p.drawdown, area: true }], zero: true, format: (v) => percent(v), tick: (v) => percent(v, 0), height: 220, label: 'Fall from the previous peak over time' }));
-  out.push(card('Monthly returns', 'Time-weighted, in dollars.', heatmap(p.monthly)));
+  if (wanted('falls')) later(() => lineChart(fall, { days: p.days, series: [{ name: 'Below peak', color: LOSS, values: p.drawdown, area: true }], zero: true, format: (v) => percent(v), tick: (v) => percent(v, 0), height: 220, label: 'Fall from the previous peak over time' }));
+  if (wanted('months')) out.push(card('Monthly returns', 'Time-weighted, in dollars.', heatmap(p.monthly)));
   if (r) {
     const row = (name, value, note) => el('div', { class: 'metric' }, el('span', { text: name }), el('strong', { text: value }), el('p', { text: note }));
-    out.push(el('div', { class: 'columns' },
-      card('Risk', null, [
+    out.push(sideBySide('columns',
+      wanted('risk') && card('Risk', null, [
         row('Sharpe ratio', ratio(r.sharpe), 'Return above a 4% risk-free rate, per unit of volatility.'),
         row('Sortino ratio', ratio(r.sortino), 'The same, counting only the bad swings.'),
         row('Typical bad day', percent(r.var95), 'One day in twenty was worse than this (95% value at risk).'),
         row('Recovery from the largest fall', r.recovered ? shortDate(r.recovered) : 'Not yet', `Now ${percent(r.drawdown_now)} from the peak.`),
         row('Correlation with the S&P 500', ratio(r.correlation), '1 moves together, 0 is unrelated.')]),
-      card('Returns', null, [
+      wanted('returns') && card('Returns', null, [
         row('Return for the period', signedPercent(p.twr), 'Time-weighted (TWR): the measure used to compare with funds and indexes.'),
         row('The same, per year', p.annualised == null ? '–' : signedPercent(p.annualised), 'Shown for periods of a year or more.'),
         row('Yearly return on your money', signedPercent(p.xirr), 'XIRR: also reflects how much you had invested at each moment.'),
         row('Best day', `${signedPercent(r.best_day[0])}`, shortDate(r.best_day[1])),
         row('Worst day', `${signedPercent(r.worst_day[0])}`, shortDate(r.worst_day[1]))])));
-  } else out.push(el('p', { class: 'muted', text: 'Risk measures need at least a month of data. Choose a longer period.' }));
+  } else if (wanted('risk')) out.push(el('p', { class: 'muted', text: 'Risk measures need at least a month of data. Choose a longer period.' }));
   return out;
 }
 
@@ -707,35 +906,23 @@ function monthlyCard(later, title, note, groups, colors, format = money, { sum =
 }
 
 function activity(later) {
-  const s = state.stats, out = [];
-  if (s) {
-    const has = (type) => state.closed.some((c) => state.assets[c.asset].type === type), some = [has('Fund') && 'funds', has('Bond') && 'bonds'].filter(Boolean).join(' and ');
-    const conversions = s.sales - state.closed.filter((c) => state.assets[c.asset].type === 'Fund').length > s.count;
-    const aside = s.sales > s.count ? `; ${[has('Fund') && 'funds', conversions && 'same-day bond conversions'].filter(Boolean).join(' and ')} aside` : '';
-    out.push(figures(
-      figure('Result of closed trades', signed(s.realised), `${mask(s.sales)} sales${some ? `, ${some} included` : ''}`, s.realised),
-      s.count > 0 && figure('Win rate', percent(s.win_rate, 0), `${mask(s.wins)} of ${mask(s.count)} made money${aside}`),
-      s.count > 0 && figure('Average win', money(s.average_win), `average loss ${money(s.average_loss)}`),
-      s.count > 0 && figure('Profit factor', s.profit_factor > 100 ? `Over ${mask(100)}` : ratio(s.profit_factor, 1), 'gained per $1 lost'),
-      s.count > 0 && figure('Average time held', days(s.held_days)),
-      s.count > 0 && figure('Best trade', named(s.best.asset), `${signed(s.best.pnl)}; worst ${named(s.worst.asset)}, ${signed(s.worst.pnl)}`)));
-  }
+  const s = state.stats, out = [myFigures()];
   const income = (test) => state.income.filter((i) => test(i.label));
   const payers = {};
   income((l) => l === 'Dividend' || l === 'Coupon').forEach((i) => { if (i.asset) payers[i.asset] = (payers[i.asset] || 0) + i.usd; });
   const topPayer = Object.entries(payers).sort((a, b) => b[1] - a[1])[0];
-  out.push(el('div', { class: 'columns even' },
-    monthlyCard(later, 'Dividends and interest', 'Dividends as received, after the tax withheld abroad.', { Dividends: income((l) => l === 'Dividend' || l === 'Coupon'), 'Caución interest': income((l) => l.includes('nterest')) }, RECEIVED, cents, { more: topPayer ? [{ name: `Top payer: ${named(topPayer[0])}`, total: cents(topPayer[1]) }] : [] }),
-    monthlyCard(later, 'Costs', `Commissions and taxes on trades, plus what your ${both() ? 'brokers charge' : 'broker charges'}.`, { Trading: state.trades.filter((t) => t.fee).map((t) => ({ day: t.day, usd: -t.fee })), 'Account and other': state.charges.map((c) => ({ day: c.day, usd: -c.usd })) }, PAID, cents)));
-  out.push(brokerCosts());
-  if (hasIEB() && state.filters.scope === 'all') {
+  out.push(sideBySide('columns even',
+    wanted('income') && monthlyCard(later, 'Dividends and interest', 'Dividends as received, after the tax withheld abroad.', { Dividends: income((l) => l === 'Dividend' || l === 'Coupon'), 'Caución interest': income((l) => l.includes('nterest')) }, RECEIVED, cents, { more: topPayer ? [{ name: `Top payer: ${named(topPayer[0])}`, total: cents(topPayer[1]) }] : [] }),
+    wanted('costs') && monthlyCard(later, 'Costs', `Commissions and taxes on trades, plus what your ${both() ? 'brokers charge' : 'broker charges'}.`, { Trading: state.trades.filter((t) => t.fee).map((t) => ({ day: t.day, usd: -t.fee })), 'Account and other': state.charges.map((c) => ({ day: c.day, usd: -c.usd })) }, PAID, cents)));
+  if (wanted('brokers')) out.push(brokerCosts());
+  if (hasIEB() && state.filters.scope === 'all' && wanted('deposits')) {
     const brought = state.carried.filter((c) => c.moved >= state.performance.days[0]).reduce((t, c) => t + c.cost, 0);
     out.push(monthlyCard(later, 'Deposits and withdrawals', 'Money in and out of IEB. Holdings moved from another broker aren’t counted.', { Deposits: state.deposits.filter((d) => d.usd > 0), Withdrawals: state.deposits.filter((d) => d.usd < 0) }, MOVED, money, { sum: 'Net', more: brought ? [{ name: 'Also brought from Balanz, at cost', total: money(brought) }] : [] }));
   }
-  out.push(hindsight());
+  if (wanted('hindsight')) out.push(hindsight());
   const facts = (...pairs) => el('div', { class: 'facts', style: 'margin-bottom:10px' }, pairs.map(([k, v]) => el('span', {}, `${k} `, el('strong', {}, v))));
   const count = (n, word) => `${mask(n)} ${word}${n === 1 ? '' : 's'}`;
-  out.push(card('Closed trades', 'Each side in dollars at the rate of its own day. Costs are already deducted.', [s && facts(['Total cost', money(s.cost)], ['Total proceeds', money(s.proceeds)], ['Total result', change(s.realised, `${signed(s.realised)} (${signedPercent(s.realised / s.cost)})`)]), table([
+  if (wanted('closed')) out.push(card('Closed trades', 'Each side in dollars at the rate of its own day. Costs are already deducted.', [s && facts(['Total cost', money(s.cost)], ['Total proceeds', money(s.proceeds)], ['Total result', change(s.realised, `${signed(s.realised)} (${signedPercent(s.realised / s.cost)})`)]), table([
     { name: 'Security', get: (r) => named(r.asset), show: (r) => security(r.asset), left: true },
     { name: 'Sold', get: (r) => r.sold, show: (r) => shortDate(r.sold) }, { name: 'Bought', get: (r) => r.bought, show: (r) => el('span', {}, shortDate(r.bought), r.bought_at.some((b) => b !== r.broker) && el('span', { class: 'sub', text: r.bought_at.length > 1 ? 'partly at Balanz' : 'at Balanz' })) },
     { name: 'Units', get: (r) => r.qty, show: (r) => units(r.qty) }, { name: 'Cost', get: (r) => r.cost, show: (r) => cents(r.cost) }, { name: 'Proceeds', get: (r) => r.proceeds, show: (r) => cents(r.proceeds) },
@@ -744,7 +931,7 @@ function activity(later) {
   ], state.closed, { sort: 'Sold', tall: true, onrow: narrow.matches && ((r) => openAsset(r.asset)), brief: { title: (r) => named(r.asset), sub: (r) => `Sold ${shortDate(r.sold)} · ${units(r.qty)} units`, value: 'Result', has: ['Security', 'Sold', 'Units'] } })]));
   const side = (name) => state.trades.filter((t) => t.side === name);
   const amount = (rows, key) => rows.reduce((t, r) => t + r[key], 0);
-  out.push(card('Purchases and sales', 'Prices per unit in dollars at the rate shown.', [state.trades.length > 0 && facts([count(side('Buy').length, 'purchase'), money(amount(side('Buy'), 'usd'))], [count(side('Sell').length, 'sale'), money(amount(side('Sell'), 'usd'))], ['Costs', cents(amount(state.trades, 'fee'))]), table([
+  if (wanted('trades')) out.push(card('Purchases and sales', 'Prices per unit in dollars at the rate shown.', [state.trades.length > 0 && facts([count(side('Buy').length, 'purchase'), money(amount(side('Buy'), 'usd'))], [count(side('Sell').length, 'sale'), money(amount(side('Sell'), 'usd'))], ['Costs', cents(amount(state.trades, 'fee'))]), table([
     { name: 'Date', get: (r) => r.day, show: (r) => shortDate(r.day), left: true }, { name: 'Type', get: (r) => r.side, left: true },
     { name: 'Security', get: (r) => named(r.asset), show: (r) => security(r.asset), left: true }, { name: 'Units', get: (r) => r.qty, show: (r) => units(r.qty) },
     { name: 'Price', get: (r) => r.price, show: (r) => cents(r.price) }, { name: 'Amount', get: (r) => r.usd, show: (r) => cents(r.usd) }, { name: 'Costs', get: (r) => r.fee, show: (r) => cents(r.fee) },
@@ -1039,6 +1226,7 @@ async function openAsset(key) {
   }
 }
 
+$('preferences').onclick = openPreferences;
 $('refresh').onclick = async () => {
   refreshing = true;
   working();
