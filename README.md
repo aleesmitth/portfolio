@@ -54,6 +54,10 @@ clear the storage of a page that hasn't been opened for a while.
 The page moves to a new version by itself when it's opened or brought back to the front. The icon
 and the loading screen belong to the phone: it updates them days later, or on installing again.
 
+On a phone it works like an app: swipe to change section, pull down to update prices, and go back to
+close a ticker or return to Overview. It opens with the figures from last time, kept on the device,
+and updates them a few seconds later. Data has an option to start with the numbers hidden.
+
 Yahoo Finance refuses web pages, so a GitHub job (`.github/workflows/web.yml`) downloads its
 prices every half hour while the markets trade, and publishes them with the page. Each download
 replaces the one before, on GitHub and on your device; if one fails, the last prices stay. It covers every

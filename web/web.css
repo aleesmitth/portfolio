@@ -2,6 +2,9 @@
 header, nav { color-scheme: dark; background: #0b0b0b; color: var(--ink); }
 nav button[aria-current=page] { color: #35c07c; }
 
+/* On a phone it's all dark, like the icon and the screen it starts with */
+@media (pointer: coarse) { :root { color-scheme: dark; } }
+
 /* Until it has started, only the logo on black, like the screen Android shows just before (same size as there) */
 .starting { background: #0b0b0b; } .starting header { display: none; }
 .starting main { position: fixed; inset: 0; max-width: none; padding: 0; opacity: 1; display: grid; place-items: center; }

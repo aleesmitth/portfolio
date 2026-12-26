@@ -6,18 +6,23 @@
 <title>Portfolio tracker</title>
 <link rel="icon" href="data:,">
 <link rel="preload" href="geist-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="charts.js">
+<link rel="modulepreload" href="touch.js">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <div class="bar-top">
     <h1 id="where">Portfolio</h1>
+    <span id="updating" class="muted small" role="status" hidden>Updating…</span>
     <button id="refresh" class="tool" title="Refresh prices" aria-label="Refresh prices"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5A8 8 0 0 0 5.6 7L3.5 9.2M3.5 4.2v5h5M4 12.5A8 8 0 0 0 18.4 17l2.1-2.2M20.5 19.8v-5h-5"/></svg></button>
   </div>
 </header>
 <nav id="tabs" aria-label="Sections"></nav>
 <main id="main"><p class="loading">Loading…</p></main>
+<div id="pull" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M20 11.5A8 8 0 0 0 5.6 7L3.5 9.2M3.5 4.2v5h5M4 12.5A8 8 0 0 0 18.4 17l2.1-2.2M20.5 19.8v-5h-5"/></svg></div>
 <dialog id="detail" aria-label="Security detail"></dialog>
+<dialog id="sheet" aria-label="Filters"></dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -1,4 +1,5 @@
 import { bars, columnChart, el, hideTip, legend, lineChart, shortDate, sparkline } from './charts.js';
+import { gestures } from './touch.js';
 
 const $ = (id) => document.getElementById(id);
 const css = (name) => `var(--${name})`;
@@ -36,12 +37,18 @@ const ICONS = {
   performance: '<path d="m3 17 6-6 4 4 8-8.5M15.5 6.5H21V12"/>',
   activity: '<path d="M4 8.5h15.5M15.5 4.5l4 4-4 4M20 15.5H4.5M8.5 11.5l-4 4 4 4"/>',
   data: '<path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5M4 15v3.2A1.8 1.8 0 0 0 5.8 20h12.4a1.8 1.8 0 0 0 1.8-1.8V15"/>',
+  filters: '<path d="M4 7h9.5M18.5 7H20M4 17h1.5M10.5 17H20"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/>',
+  back: '<path d="M20 12H4.5M11 5l-7 7 7 7"/>',
   eye: '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
 };
 ICONS.closed = `${ICONS.eye}<path d="M4 3.5l16 17"/>`;
 const saved = (() => { try { return JSON.parse(localStorage.getItem('view')) || {}; } catch { return {}; } })();
 const filters = { range: 'ALL', broker: '', scope: 'all', fx: 'ccl', profitIn: 'Dollars', hide: false, ...saved };
+if (filters.private) filters.hide = true;
 let state = null, messages = [], request = 0;
+// updating: what's shown is from last time, until Python has started. trouble: why it stayed like that
+let updating = false, refreshing = false, trouble = '';
+const touch = matchMedia('(pointer: coarse)'), narrow = matchMedia('(max-width: 560px)');
 const tab = () => (location.hash.slice(1) in TABS ? location.hash.slice(1) : 'overview');
 
 async function api(path, body) {
@@ -57,19 +64,51 @@ async function api(path, body) {
   return data;
 }
 
+const view = () => [filters.range, filters.broker, filters.scope, filters.fx].join();
+let viewed = '';  // which view the state is of
 async function load() {
-  const mine = ++request;
-  $('main').classList.add('busy');
+  const mine = ++request, wanted = view();
+  if (!updating || wanted !== viewed) $('main').classList.add('busy');
   try {
     const next = await api(`/api/state?${new URLSearchParams(filters)}`);
     if (mine !== request) return;
-    state = next;
-    render();
+    const same = updating && JSON.stringify(next) === JSON.stringify(state), typing = document.activeElement?.matches('.search');
+    [state, viewed, updating, trouble] = [next, wanted, false, ''];
+    keep();
+    if (same) working(); else render();
+    if (typing && !same) { const box = document.querySelector('.search'); box?.focus(); box?.setSelectionRange(search.length, search.length); }
   } catch (err) {
-    if (mine === request) $('main').replaceChildren(el('div', { class: 'notice', text: err.message }));
+    if (mine !== request) return;
+    if (updating) {
+      updating = false;
+      trouble = `These are the figures from last time. ${err.message}`;
+      render();
+    } else $('main').replaceChildren(el('div', { class: 'notice', text: err.message }));
   } finally {
     if (mine === request) $('main').classList.remove('busy');
   }
+}
+
+// The web version takes a few seconds to start, so it opens with what it showed last time. It's kept on this device, like the files
+function keep() {
+  if (!globalThis.tracker) return;
+  try {
+    if (state.empty) localStorage.removeItem('last');
+    else localStorage.setItem('last', JSON.stringify({ version: globalThis.tracker.version, view: viewed, state }));
+  } catch { localStorage.removeItem('last'); }  // no room for it
+}
+function openWithLast() {
+  try {
+    const last = globalThis.tracker && JSON.parse(localStorage.getItem('last'));
+    if (last?.version !== globalThis.tracker?.version || last?.view !== view()) return;
+    [state, viewed, updating] = [last.state, last.view, true];
+    render();
+    document.body.classList.remove('starting');
+  } catch { [state, updating] = [null, false]; }
+}
+function working() {
+  $('refresh').disabled = updating || refreshing;  // it spins meanwhile
+  $('updating').hidden = !updating;
 }
 
 const remember = () => localStorage.setItem('view', JSON.stringify(filters));
@@ -79,17 +118,63 @@ function setFilter(name, value) {
   load();
 }
 
+// ── Moving around ───────────────────────────────────────────────────────────
+// With a finger, the phone's back button goes to Overview from any section and leaves the app from there.
+// With a mouse, back is the browser's: through every section seen
+let shown = '';
+const places = {};  // how far down each section was
+function go(key) {
+  if (key === tab()) {
+    if (touch.matches) scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    return null;
+  }
+  if (touch.matches && key === 'overview' && history.state?.above) {
+    history.back();
+    return new Promise((done) => addEventListener('popstate', done, { once: true }));
+  }
+  if (touch.matches && tab() !== 'overview') history.replaceState(history.state, '', `#${key}`);
+  else history.pushState({ above: true }, '', `#${key}`);
+  moved();
+  return null;
+}
+function moved() {
+  if (!state || tab() === shown) return;
+  places[shown] = scrollY;
+  render();
+  scrollTo(0, (touch.matches && places[tab()]) || 0);
+}
+
+// What opens over the page takes a step in the history, so that the phone's back button closes it
+function openBox(box) {
+  if (box.open) return;
+  box.showModal();
+  if (touch.matches) history.pushState({ ...history.state, box: box.id }, '');
+}
+const BOXES = [$('detail'), $('sheet')];
+for (const box of BOXES) {
+  box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
+  box.addEventListener('close', () => { hideTip(); if (history.state?.box === box.id) history.back(); });
+}
+addEventListener('popstate', () => {
+  for (const box of BOXES) if (box.open && history.state?.box !== box.id) box.close();
+  moved();
+});
+
 function render() {
   hideTip();
+  const top = scrollY;
+  shown = tab();
   $('tabs').replaceChildren(...Object.entries(TABS).map(([key, name]) =>
-    iconButton(key, name, { 'aria-current': tab() === key && 'page', onclick: () => { location.hash = key; } })));
+    iconButton(key, name, { 'aria-current': tab() === key && 'page', onclick: () => go(key) })));
   $('where').textContent = TABS[tab()];
   $('refresh').hidden = !state.files.length;
+  working();
   const page = state.empty ? welcome : { overview, holdings, tickers, performance, activity, data }[tab()];
   // Cards are attached before their charts draw, because charts measure their width
   const later = [];
-  $('main').replaceChildren(...[state.empty || ['data', 'tickers'].includes(tab()) ? null : filterRow(), ...page((fn) => later.push(fn))].filter(Boolean));
+  $('main').replaceChildren(...[trouble && el('div', { class: 'notice', role: 'status', text: trouble }), state.empty || ['data', 'tickers'].includes(tab()) ? null : filterRow(), ...page((fn) => later.push(fn))].filter(Boolean));
   later.forEach((fn) => fn());
+  scrollTo(0, top);  // the page is shorter for a moment while it's drawn again
 }
 
 function iconButton(icon, name, props) {
@@ -100,7 +185,10 @@ function iconButton(icon, name, props) {
 
 function segments(name, options) {
   return el('div', { class: 'segments', role: 'group', 'aria-label': name }, options.map(([value, text]) =>
-    el('button', { text, 'aria-pressed': String((filters[name] || state.filters[name]) === value), onclick: () => setFilter(name, value) })));
+    el('button', { text, 'aria-pressed': String((filters[name] || state.filters[name]) === value), onclick: (e) => {
+      for (const other of e.target.parentElement.children) other.setAttribute('aria-pressed', String(other === e.target));
+      setFilter(name, value);
+    } })));
 }
 
 function dropdown(name, label, options) {
@@ -110,12 +198,25 @@ function dropdown(name, label, options) {
 }
 
 const both = () => state.brokers.length > 1, hasIEB = () => state.brokers.includes('IEB') && state.filters.broker !== 'Balanz';
-const rateMenu = () => dropdown('fx', 'Exchange rate', [['ccl', 'Dollar CCL'], ['mep', 'Dollar MEP']]);
+const RATES = [['ccl', 'Dollar CCL'], ['mep', 'Dollar MEP']], SCOPES = [['all', 'All investments'], ['equity', 'Stocks & CEDEARs only']];
+const rateMenu = () => dropdown('fx', 'Exchange rate', RATES);
+const brokerPick = () => segments('broker', [...(state.all_moved ? [['IEB', 'IEB portfolio'], ['Balanz', 'Closed at Balanz']] : [['IEB', 'IEB'], ['Balanz', 'Balanz']]), ['all', 'Both']]);
+// On a narrow screen only the period stays in sight. The rest is behind a button, and what isn't as usual is written below
 const filterRow = () => el('div', { class: 'filters' },
   segments('range', ['1M', '3M', '6M', 'YTD', '1Y', 'ALL'].map((r) => [r, r === 'ALL' ? 'All' : r])),
-  both() && segments('broker', [...(state.all_moved ? [['IEB', 'IEB portfolio'], ['Balanz', 'Closed at Balanz']] : [['IEB', 'IEB'], ['Balanz', 'Balanz']]), ['all', 'Both']]),
-  dropdown('scope', 'Investments included', [['all', 'All investments'], ['equity', 'Stocks & CEDEARs only']]),
-  rateMenu());
+  iconButton('filters', 'More filters', { class: `tool more${unusual().length ? ' on' : ''}`, 'aria-haspopup': 'dialog', onclick: openFilters }),
+  unusual().length > 0 && el('p', { class: 'unusual muted small', text: unusual().join(' · ') }),
+  el('div', { class: 'others' }, both() && brokerPick(), dropdown('scope', 'Investments included', SCOPES), rateMenu()));
+function unusual() {
+  const { broker, scope, fx } = state.filters, name = { IEB: 'IEB only', Balanz: state.all_moved ? 'Closed at Balanz' : 'Balanz only', all: 'Both brokers' }[broker];
+  return [both() && broker !== (state.all_moved ? 'IEB' : 'all') && name, scope === 'equity' && SCOPES[1][1], fx === 'mep' && RATES[1][1]].filter(Boolean);
+}
+function openFilters() {
+  const choice = (name, pick) => el('div', { class: 'choice' }, el('h3', { text: name }), pick);
+  $('sheet').replaceChildren(el('div', { class: 'card-head' }, el('h2', { text: 'Filters' }), el('button', { class: 'quiet', text: 'Done', onclick: () => $('sheet').close() })),
+    ...[both() && choice('Broker', brokerPick()), choice('Investments', segments('scope', SCOPES)), choice('Exchange rate', segments('fx', RATES))].filter(Boolean));
+  openBox($('sheet'));
+}
 
 const period = () => ({ '1M': 'in the last month', '3M': 'in the last 3 months', '6M': 'in the last 6 months', YTD: 'this year', '1Y': 'in the last year' }[state.filters.range]
   || `since ${shortDate(state.first_day)}`);
@@ -166,17 +267,42 @@ const mini = (title, columns, rows, steps) => el('table', { class: `mini${steps 
 const tile = (label, value, note, sign, about) => el('div', { class: 'tile' }, el('div', { class: 'label' }, label, about && help(label, ...about)),
   el('div', { class: `value ${sign == null ? '' : tone(sign)}`, text: value }), note && el('div', { class: 'note' }, note));
 
+const sorted = (rows, column, down) => (column ? [...rows].sort((a, b) => {
+  const x = column.get(a), y = column.get(b);
+  if (x == null || y == null) return (x == null) - (y == null);
+  return (x < y ? -1 : x > y ? 1 : 0) * (down ? -1 : 1);
+}) : rows);
+
+// A table on a phone: one line per row, with nothing to move sideways. On the right goes the figure it's sorted by.
+// brief: {title, sub, value: the column shown at first, note, has: the columns already in the title and the line below it}
+function lines(columns, rows, { sort, descending, onrow, brief }) {
+  const list = el('div'), usual = columns.find((c) => c.name === brief.value), text = (r, c) => (c.show ? c.show(r) : c.get(r)) ?? '–';
+  let by = columns.find((c) => c.name === sort), down = descending, all = rows.length <= 25;
+  const turn = el('button', { class: 'quiet', onclick: () => { down = !down; draw(); } });
+  const right = (r) => {
+    if (!by || by === usual || brief.has.includes(by.name)) return [text(r, usual), brief.note && el('span', { class: 'sub' }, brief.note(r))];
+    const shown = text(r, by);
+    return [shown, !shown.querySelector?.('.sub') && el('span', { class: 'sub' }, `${usual.name} `, text(r, usual))];
+  };
+  const draw = () => {
+    turn.textContent = down ? '↓' : '↑';
+    turn.setAttribute('aria-label', down ? 'Descending' : 'Ascending');
+    list.replaceChildren(...sorted(rows, by, down).slice(0, all ? rows.length : 20).map((r) => el(onrow ? 'button' : 'div', { class: 'entry', onclick: onrow && (() => onrow(r)) },
+      el('span', { class: 'what-it-is' }, el('strong', {}, brief.title(r)), el('span', { class: 'sub' }, brief.sub(r))), el('span', { class: 'figures' }, right(r)))),
+    ...(all ? [] : [el('button', { class: 'quiet every', text: `Show all ${mask(rows.length)}`, onclick: () => { all = true; draw(); } })]));
+  };
+  draw();
+  return el('div', { class: 'lines' }, rows.length > 2 && el('div', { class: 'sort' }, el('label', {}, 'Sort by ', el('select', { onchange: (e) => { by = columns[e.target.selectedIndex]; down = !by.left; draw(); } },
+    columns.map((c) => el('option', { text: c.name, selected: c === by })))), turn), list);
+}
+
 // columns: [{name, get, show, left}]; click a header to sort
-function table(columns, rows, { sort, descending = true, tall, onrow } = {}) {
+function table(columns, rows, { sort, descending = true, tall, onrow, brief } = {}) {
+  if (brief && narrow.matches && rows.length) return lines(columns, rows, { sort, descending, onrow, brief });
   const box = el('div', { class: `table ${tall ? 'tall' : ''}` });
   let by = sort, down = descending;
   const draw = () => {
-    const column = columns.find((c) => c.name === by);
-    const list = column ? [...rows].sort((a, b) => {
-      const x = column.get(a), y = column.get(b);
-      if (x == null || y == null) return (x == null) - (y == null);
-      return (x < y ? -1 : x > y ? 1 : 0) * (down ? -1 : 1);
-    }) : rows;
+    const list = sorted(rows, columns.find((c) => c.name === by), down);
     box.replaceChildren(el('table', {},
       el('thead', {}, el('tr', {}, columns.map((c) => el('th', { class: c.left && 'left', scope: 'col', 'aria-sort': by === c.name && (down ? 'descending' : 'ascending') },
         el('button', { text: c.name + (by === c.name ? (down ? ' ↓' : ' ↑') : ''), onclick: () => { down = by === c.name ? !down : !c.left; by = c.name; draw(); } }))))),
@@ -306,7 +432,7 @@ function contribution() {
   return card('Where the result came from', `Profit or loss ${period()}, including holdings already sold. The largest on each side.`,
     all.length ? bars([...best, ...worst].map((c) => ({ name: label(c.key), note: c.name, value: c.profit, onclick: state.assets[c.key] && (() => openAsset(c.key)) })), { format: (v) => signed(v), signed: true }) : el('p', { class: 'muted', text: 'Nothing in this period.' }),
     () => table([{ name: 'Security', get: (r) => label(r.key), show: (r) => (state.assets[r.key] ? security(r.key) : r.name), left: true }, { name: 'Status', get: (r) => (r.held ? 'Held' : 'Sold'), show: (r) => (state.assets[r.key] ? (r.held ? 'Held' : 'Sold') : ''), left: true },
-      { name: 'Income less charges', get: (r) => r.income, show: (r) => (r.income ? signed(r.income, 2) : '–') }, { name: 'Total', get: (r) => r.profit, show: (r) => change(r.profit, signed(r.profit, 2)) }], all, { sort: 'Total', tall: true }));
+      { name: 'Income less charges', get: (r) => r.income, show: (r) => (r.income ? signed(r.income, 2) : '–') }, { name: 'Total', get: (r) => r.profit, show: (r) => change(r.profit, signed(r.profit, 2)) }], all, { sort: 'Total', tall: true, brief: { title: (r) => label(r.key), sub: (r) => (state.assets[r.key] ? r.name : ''), value: 'Total', has: ['Security'] } }));
 }
 
 // ── Holdings ────────────────────────────────────────────────────────────────
@@ -370,7 +496,8 @@ function holdings() {
     { name: 'Weight', get: (r) => r.weight, show: (r) => percent(r.weight) },
     { name: 'Unrealised', get: (r) => r.unrealised, show: (r) => el('span', {}, change(r.unrealised, signed(r.unrealised)), el('span', { class: 'sub', text: signedPercent(r.unrealised_pct) })) },
     { name: 'Total result', get: (r) => r.total, show: (r) => change(r.total, signed(r.total)) },
-  ], rows, { sort: 'Value', onrow: (r) => openAsset(r.key) })),
+  ], rows, { sort: 'Value', onrow: (r) => openAsset(r.key), brief: { title: (r) => r.ticker || r.name, sub: (r) => `${units(r.qty)} · ${r.name}`, value: 'Value',
+    note: (r) => [change(r.day_pct, signedPercent(r.day_pct, 2)), ' last day'], has: ['Security', 'Units'] } })),
   rows.length > 0 && whatIf(rows),
   state.carried.length > 0 && card('Brought from Balanz', `Moved to IEB on ${shortDate(state.carried[0].moved)}. Buy prices are what you paid at Balanz, with commission, at the rate of each purchase day. Sales use the oldest units first.`, table([
     { name: 'Security', get: (r) => named(r.key), show: (r) => security(r.key), left: true },
@@ -381,7 +508,8 @@ function holdings() {
     { name: 'Gain by then', get: (r) => r.gain, show: (r) => change(r.gain, signed(r.gain)) },
     { name: 'Result when sold', get: (r) => r.sales, show: (r) => change(r.sales, signed(r.sales)) },
     { name: 'Still held', get: (r) => r.held, show: (r) => (r.held > 0.001 ? units(r.held) : 'All sold') },
-  ], state.carried, { sort: 'Security', descending: false, onrow: (r) => openAsset(r.key) }))];
+  ], state.carried, { sort: 'Security', descending: false, onrow: (r) => openAsset(r.key), brief: { title: (r) => named(r.key), sub: (r) => `${units(r.qty)} units, bought ${r.from === r.to ? shortDate(r.from) : `from ${shortDate(r.from)}`}`,
+    value: 'Gain by then', note: () => 'gain by then', has: ['Security', 'Units moved', 'Bought'] } }))];
 }
 
 // ── Performance ─────────────────────────────────────────────────────────────
@@ -484,7 +612,8 @@ function dailyResults(p) {
         { name: 'Security', get: (r) => named(r.key), show: (r) => { const note = did(r); return state.assets[r.key] ? security(r.key, note || undefined) : el('span', {}, el('strong', { text: r.key }), el('span', { class: 'sub', text: note })); }, left: true },
         { name: 'Price', get: (r) => r.change, show: (r) => (r.change == null ? '–' : change(r.change, signedPercent(r.change, 2))) },
         { name: 'US share', get: (r) => r.us, show: (r) => (r.us == null ? '–' : change(r.us, signedPercent(r.us, 2))) },
-        { name: 'Result', get: (r) => r.gain, show: (r) => change(r.gain, signed(r.gain, 2)) }], rows) : el('p', { class: 'muted', text: 'Nothing moved.' }));
+        { name: 'Result', get: (r) => r.gain, show: (r) => change(r.gain, signed(r.gain, 2)) }], rows, { brief: { title: (r) => (state.assets[r.key] ? named(r.key) : r.key), sub: (r) => did(r) || state.assets[r.key]?.name || '', value: 'Result',
+          note: (r) => (r.change == null ? '' : ['price ', change(r.change, signedPercent(r.change, 2))]), has: ['Security'] }, onrow: narrow.matches && ((r) => state.assets[r.key] && openAsset(r.key)) }) : el('p', { class: 'muted', text: 'Nothing moved.' }));
     } catch (err) {
       if (mine === dayRequest) movers.replaceChildren(el('div', { class: 'notice', text: err.message }));
     } finally {
@@ -573,7 +702,7 @@ function activity(later) {
     { name: 'Units', get: (r) => r.qty, show: (r) => units(r.qty) }, { name: 'Cost', get: (r) => r.cost, show: (r) => cents(r.cost) }, { name: 'Proceeds', get: (r) => r.proceeds, show: (r) => cents(r.proceeds) },
     { name: 'Result', get: (r) => r.pnl, show: (r) => el('span', {}, change(r.pnl, signed(r.pnl, 2)), el('span', { class: 'sub', text: signedPercent(r.pct) })) },
     { name: 'Broker', get: (r) => r.broker, show: (r) => (r.note ? `${r.broker} · ${r.note}` : r.broker), left: true },
-  ], state.closed, { sort: 'Sold', tall: true })]));
+  ], state.closed, { sort: 'Sold', tall: true, onrow: narrow.matches && ((r) => openAsset(r.asset)), brief: { title: (r) => named(r.asset), sub: (r) => `Sold ${shortDate(r.sold)} · ${units(r.qty)} units`, value: 'Result', has: ['Security', 'Sold', 'Units'] } })]));
   const side = (name) => state.trades.filter((t) => t.side === name);
   const amount = (rows, key) => rows.reduce((t, r) => t + r[key], 0);
   out.push(card('Purchases and sales', 'Prices per unit in dollars at the rate shown.', [state.trades.length > 0 && facts([count(side('Buy').length, 'purchase'), money(amount(side('Buy'), 'usd'))], [count(side('Sell').length, 'sale'), money(amount(side('Sell'), 'usd'))], ['Costs', cents(amount(state.trades, 'fee'))]), table([
@@ -581,7 +710,8 @@ function activity(later) {
     { name: 'Security', get: (r) => named(r.asset), show: (r) => security(r.asset), left: true }, { name: 'Units', get: (r) => r.qty, show: (r) => units(r.qty) },
     { name: 'Price', get: (r) => r.price, show: (r) => cents(r.price) }, { name: 'Amount', get: (r) => r.usd, show: (r) => cents(r.usd) }, { name: 'Costs', get: (r) => r.fee, show: (r) => cents(r.fee) },
     { name: 'ARS per USD', get: (r) => r.rate, show: (r) => mask(r.rate.toLocaleString('en-US', { maximumFractionDigits: 1 })) }, { name: 'Broker', get: (r) => r.broker, left: true },
-  ], state.trades, { sort: 'Date', tall: true })]));
+  ], state.trades, { sort: 'Date', tall: true, onrow: narrow.matches && ((r) => openAsset(r.asset)), brief: { title: (r) => named(r.asset), sub: (r) => `${r.side} · ${shortDate(r.day)} · ${units(r.qty)} units`, value: 'Amount',
+    note: (r) => `at ${cents(r.price)}`, has: ['Date', 'Type', 'Security', 'Units'] } })]));
   return out;
 }
 
@@ -638,12 +768,13 @@ function hindsight() {
       { name: 'Worth now', get: (r) => r.worth, show: (r) => cents(r.worth) },
       { name: 'Since then', get: (r) => r.worth && r.worth / r.proceeds - 1, show: (r) => (r.worth == null ? '–' : signedPercent(r.worth / r.proceeds - 1)) },
       { name: 'By selling', get: (r) => r.saved, show: (r) => verdict(r.saved) },
-    ], state.hindsight, { sort: 'By selling', tall: true })]);
+    ], state.hindsight, { sort: 'By selling', tall: true, onrow: narrow.matches && ((r) => openAsset(r.asset)), brief: { title: (r) => named(r.asset), sub: (r) => `Sold ${shortDate(r.sold)} · ${units(r.qty)} units`, value: 'By selling',
+      note: (r) => (r.worth == null ? '' : `price ${signedPercent(r.worth / r.proceeds - 1)} since`), has: ['Security', 'Sold', 'Units'] } })]);
 }
 
 // ── Data ────────────────────────────────────────────────────────────────────
 function dropZone() {
-  const text = el('strong', { text: 'Drop your files here, or click to choose' });
+  const text = el('strong', { text: touch.matches ? 'Choose your files' : 'Drop your files here, or click to choose' });
   const input = el('input', { type: 'file', accept: '.pdf,.xlsx', multiple: true, onchange: (e) => { importFiles([...e.target.files], text); e.target.value = ''; } });
   return el('label', { class: 'drop' }, input, text, el('span', { class: 'muted', text: 'IEB’s “Resumen de Cuenta” in PDF, the Balanz results export, or a workbook made by ieb-converter' }));
 }
@@ -662,8 +793,20 @@ const fileList = () => card('Imported files', 'Overlapping files are fine: repea
     await act(() => api('/api/remove', { id: f.id }));
   } })))));
 
+// Coming back to the app counts as opening it, because a phone keeps it in the background for days
+const privacy = () => card('Privacy', null, el('label', { class: 'switch' }, el('span', {}, el('strong', { text: 'Start with the numbers hidden' }),
+  el('span', { class: 'muted small', text: 'Every time you open the app or come back to it, until you tap the eye on Overview.' })),
+el('input', { type: 'checkbox', role: 'switch', checked: filters.private, onchange: (e) => { filters.private = e.target.checked; remember(); } })));
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden || !filters.private || filters.hide || !state) return;
+  filters.hide = true;
+  remember();
+  $('detail').close();
+  render();
+});
+
 function data() {
-  return [...messageList(), dropZone(), fileList(),
+  return [...messageList(), dropZone(), fileList(), touch.matches && privacy(),
     state.problems.length > 0 && card('Worth reviewing', null, el('ul', { class: 'list' }, state.problems.map((p) => el('li', { text: maskText(p) })))),
     card('Checks', 'The tracker’s own result compared with your statements and trades.', el('ul', { class: 'list' }, state.checks.map((c) => el('li', {},
       el('span', {}, el('strong', { class: c.ok ? 'up' : 'down', text: c.ok ? '✓ ' : '✗ ' }), c.name), el('span', { class: 'muted', text: maskText(c.detail) }))))),
@@ -680,7 +823,7 @@ function data() {
 
 async function act(work) {
   $('main').classList.add('busy');
-  try { await work(); messages = messages.filter((m) => m.fresh); } catch (err) { messages = [{ text: err.message }]; location.hash = 'data'; }
+  try { await work(); messages = messages.filter((m) => m.fresh); } catch (err) { messages = [{ text: err.message }]; go('data'); }
   await load();
   messages = [];
 }
@@ -698,7 +841,7 @@ async function importFiles(files, text) {
   await act(async () => {
     const answer = await api('/api/import', { files: await Promise.all(files.map(readFile)) });
     messages = answer.messages.map((m) => ({ text: m.text, fresh: true }));
-    location.hash = 'data';
+    go('data');
   });
 }
 
@@ -719,7 +862,8 @@ function tickers() {
     const wanted = search.trim().toLowerCase();
     const found = state.tickers.filter((r) => `${named(r.key)} ${state.assets[r.key].name}`.toLowerCase().includes(wanted));
     const funds = found.filter((r) => r.type === 'Fund'), rest = found.filter((r) => r.type !== 'Fund');
-    const options = { sort: 'Last trade', onrow: (r) => openAsset(r.key) };
+    const options = { sort: 'Last trade', onrow: (r) => openAsset(r.key), brief: { title: (r) => named(r.key), sub: (r) => `${r.held > 0.02 ? `${units(r.held)} held` : 'Sold'} · last trade ${shortDate(r.last)}`, value: 'Result',
+      note: () => 'result', has: ['Security', 'Now', 'Last trade'] } };
     cards.replaceChildren(...[
       rest.length > 0 && card('Stocks, CEDEARs and bonds', `Everything you’ve traded${both() ? ' at both brokers' : ''}, sold or not. Select one to see its chart and every purchase and sale. The result includes dividends and, if you still hold it, today’s value.`, [
         compared.length > 0 && el('p', { class: 'facts', style: 'margin:-2px 0 8px;display:block' }, el('strong', { text: `${mask(ahead)} of ${mask(compared.length)}` }), ' did better than the S&P 500 would have with the same dollars, bought and sold on the same days.'),
@@ -766,7 +910,7 @@ function priceChart(d, past) {
     if (picked && picked < days[0]) picked = null;
     const then = picked && d.averages.filter((a) => a.day <= picked).at(-1), average = picked ? then?.average : d.holding?.average;
     asked.replaceChildren(...(picked ? [el('span', {}, ...(average == null ? [`You held no ${ticker} at the end of ${shortDate(picked)}.`] : [`On ${shortDate(picked)} you held ${units(then.units)}, at an average cost of `, el('strong', { text: cents(average) }), '.'])),
-      el('button', { class: 'quiet', text: 'Back to today', onclick: () => { picked = null; draw(choice); } })] : ['Click the chart to see your average cost on that date.']));
+      el('button', { class: 'quiet', text: 'Back to today', onclick: () => { picked = null; draw(choice); } })] : [`${touch.matches ? 'Tap' : 'Click'} the chart to see your average cost on that date.`]));
     const markers = d.operations.filter((t) => (t.side === 'Buy' || t.side === 'Sell') && t.day >= days[0]).map((t) => {
       const at = days.findIndex((x) => x >= t.day);
       return { index: at < 0 ? days.length - 1 : at, day: t.day, value: t.price * unit(t.day), kind: t.side, text: `${units(t.qty)} ${t.us ? 'CEDEARs ' : ''}at ${cents(t.price)}`,
@@ -806,17 +950,18 @@ function operationsTable(d) {
     { name: 'Result', get: (r) => r.pnl, show: (r) => (r.pnl == null ? '' : el('span', {}, change(r.pnl, signed(r.pnl, 2)), el('span', { class: 'sub', text: signedPercent(r.pct) }))) },
     { name: 'Held after', get: (r) => r.after, show: (r) => units(r.after) },
     { name: 'Broker', get: (r) => r.broker, left: true },
-  ].filter(Boolean), [...d.operations].reverse());
+  ].filter(Boolean), [...d.operations].reverse(), { brief: { title: (r) => (r.side === 'Split' ? `Split, ${units(r.factor)} for 1` : [r.side === 'Buy' ? el('b', { class: 'up', text: '▲ ' }) : r.side === 'Sell' ? el('b', { class: 'down', text: '▼ ' }) : '', word[r.side]]),
+    sub: (r) => [shortDate(r.day), r.qty != null && `${units(r.qty)} units`].filter(Boolean).join(' · '), value: 'Amount', note: (r) => (r.price == null ? '' : `at ${cents(r.price)}`), has: ['Date', 'Operation', 'Units'] } });
 }
 
 let opened = 0;
 async function openAsset(key) {
   const mine = ++opened, box = $('detail'), query = new URLSearchParams({ key, fx: filters.fx }), asset = state.assets[key];
   const plot = el('div', { class: 'plot' }, el('p', { class: 'muted', text: 'Loading prices…' }));
-  const head = el('div', { class: 'card-head' }, el('div', {}, el('h1', { text: asset.name }), el('p', { text: [asset.ticker, asset.type].filter(Boolean).join(' · ') })),
+  const head = el('div', { class: 'card-head' }, iconButton('back', 'Back', { class: 'tool back', onclick: () => box.close() }), el('div', {}, el('h1', { text: asset.name }), el('p', { text: [asset.ticker, asset.type].filter(Boolean).join(' · ') })),
     el('button', { class: 'quiet', text: 'Close', onclick: () => box.close() }));
   box.replaceChildren(head, plot);
-  if (!box.open) box.showModal();
+  openBox(box);
   box.scrollTop = 0;
   try {
     const history = api(`/api/history?${query}`);
@@ -840,7 +985,8 @@ async function openAsset(key) {
       h && d.lots.length > 1 && card('What you hold, by purchase', null, table([
         { name: 'Bought', get: (r) => r.day, show: (r) => shortDate(r.day), left: true }, { name: 'Units', get: (r) => r.qty, show: (r) => units(r.qty) },
         { name: 'Cost per unit', get: (r) => r.cost / r.qty, show: (r) => cents(r.cost / r.qty) }, { name: 'Cost', get: (r) => r.cost, show: (r) => cents(r.cost) },
-        { name: 'Result', get: (r) => r.qty * h.price - r.cost, show: (r) => change(r.qty * h.price - r.cost, signed(r.qty * h.price - r.cost, 2)) }], d.lots, { sort: 'Bought' }))].filter(Boolean));
+        { name: 'Result', get: (r) => r.qty * h.price - r.cost, show: (r) => change(r.qty * h.price - r.cost, signed(r.qty * h.price - r.cost, 2)) }], d.lots, { sort: 'Bought', brief: { title: (r) => shortDate(r.day), sub: (r) => `${units(r.qty)} units at ${cents(r.cost / r.qty)}`,
+          value: 'Result', note: (r) => `cost ${cents(r.cost)}`, has: ['Bought', 'Units', 'Cost per unit'] } }))].filter(Boolean));
     const past = await history;
     if (mine !== opened) return;
     const chart = past.days.length > 1 && priceChart(d, past);
@@ -851,24 +997,28 @@ async function openAsset(key) {
   }
 }
 
-$('detail').addEventListener('click', (e) => { if (e.target === $('detail')) $('detail').close(); });
-$('detail').addEventListener('close', hideTip);
 $('refresh').onclick = async () => {
-  $('refresh').disabled = true;  // it spins meanwhile
+  refreshing = true;
+  working();
   await act(() => api('/api/refresh', {}));
-  $('refresh').disabled = false;
+  refreshing = false;
+  working();
 };
 function hideOrShow() {
-  const top = scrollY;
   filters.hide = !filters.hide;
   remember();
   render();
-  scrollTo(0, top);  // the page is shorter for a moment while it's drawn again
   $('hide').focus({ preventScroll: true });  // it's a new button by now
 }
-addEventListener('hashchange', () => { if (state) { render(); scrollTo(0, 0); } });
+const beside = (step) => (state?.empty ? null : Object.keys(TABS)[Object.keys(TABS).indexOf(tab()) + step]);
+gestures($('main'), $('pull'), { has: (step) => !!beside(step), move: (step) => go(beside(step)),
+  canPull: () => !!state?.files.length && !$('refresh').disabled, pull: () => $('refresh').click() });
+narrow.addEventListener('change', () => { if (state) render(); });  // tables change shape
 // Files can be dropped anywhere on the page
 addEventListener('dragover', (e) => { e.preventDefault(); document.querySelector('.drop')?.classList.add('over'); });
 addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.querySelector('.drop')?.classList.remove('over'); });
 addEventListener('drop', (e) => { e.preventDefault(); importFiles([...e.dataTransfer.files], document.querySelector('.drop strong')); });
+if (touch.matches) history.scrollRestoration = 'manual';  // each section's place is kept here
+if (history.state?.box) history.back();  // it was open when the page was loaded again
+openWithLast();
 load();

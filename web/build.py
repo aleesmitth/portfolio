@@ -66,7 +66,7 @@ def main():
     args = ask.parse_args()
     out = args.folder
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("app.js", "charts.js", "style.css", "geist-500.woff2", "geist-license.txt"):
+    for name in ("app.js", "charts.js", "touch.js", "style.css", "geist-500.woff2", "geist-license.txt"):
         shutil.copy(ROOT / "static" / name, out / name)
     page = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
     script = '<script type="module" src="app.js"></script>'
