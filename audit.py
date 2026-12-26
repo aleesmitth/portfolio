@@ -116,6 +116,21 @@ for row in ieb["IEB_POSICIONES"]:
     PRINTED[day(row["Fecha"])].append(row)
 LAST = PRINTED[max(PRINTED)]
 cache = json.loads((HERE / "data" / "market.json").read_text(encoding="utf-8"))["raw"]
+# Prices that stand still in far more shares than usual on one day were only repeated by the source, so they don't count
+for source in ("ba", "d912"):
+    listed, still, moved = [k for k in cache if k.startswith(f"{source}:") and f"ba:{k.split(':')[1]}" in cache], defaultdict(list), defaultdict(int)
+    for k in listed:
+        last = None
+        for d, p in sorted(cache[k].items()):
+            if p == last:
+                still[d].append(k)
+            elif last is not None:
+                moved[d] += 1
+            last = p
+    for d, ks in still.items():
+        if len(ks) >= 3 and len(ks) / (len(ks) + moved[d]) >= (1 / 3 if len(ks) + moved[d] >= 20 else 0.8):
+            for k in ks:
+                del cache[k][d]
 HISTORY = HERE / "data" / "history"
 
 
@@ -966,15 +981,17 @@ def audit_tickers(where, shown, book, lines, result, rate, end, dollar):
             held = book.units(k, d)
             c.same(f"{k} held on {d}", x["units"], held, 0.02)
             c.same(f"{k} average cost on {d}", x["average"], sum(y for a, b, y in mine if a <= d < b) / held / today_units(d) if held > 0.02 else None, 1e-5)
-        if past["index"]:
-            # The line drawn beside it must move like SPY's own price
-            ours = {d: v for d, v in zip(price, past["index"]) if d >= own[0]}
-            spy = us_share("SPY")
+        p.same(f"{k} indexes beside it", sorted(past["indexes"]), sorted(n for n, fund in (("S&P 500", "SPY"), ("Nasdaq 100", "QQQ"))
+                                                                          if kind_of[k] in ("CEDEAR", "Argentine stock") and fund != k))
+        for name, fund, times in (("S&P 500", "SPY", 10), ("Nasdaq 100", "QQQ", 41.1)):  # how many shares of the fund make the index
+            # The line drawn beside it must move like the fund's own price
+            ours = {d: v for d, v in zip(price, past["indexes"].get(name, [])) if d >= own[0]}
+            share = us_share(fund)
             # Each file is saved on its own day, so only up to the last day both have
-            both = {d: v for d, v in ours.items() if spy and d <= max(spy.v)}
+            both = {d: v for d, v in ours.items() if share and d <= max(share.v)}
             for d, v in both.items():
-                p.same(f"{k} S&P 500 value {d}", v / spy(d) / 10, 1, 0.02)  # a SPY share is about a tenth of it
-                p.same(f"{k} S&P 500 line {d}", v / both[max(both)] / (spy(d) / spy(max(both))), 1, 0.01)
+                p.same(f"{k} {name} value {d}", v / share(d) / times, 1, 0.02)
+                p.same(f"{k} {name} line {d}", v / both[max(both)] / (share(d) / share(max(both))), 1, 0.01)
         # Decades back, a CEDEAR's chart must keep the same ratio to the US share
         saved = HISTORY / f"{k}.json"
         us = json.loads(saved.read_text(encoding="utf-8")).get("us") if saved.exists() else None

@@ -452,6 +452,46 @@ class Tickers(Case):
             chart = history.chart("SPY", ledger.assets["SPY"], quotes)
         self.assertEqual(chart["days"][0], date(2026, 3, 2))
 
+    def test_long_chart_has_both_indexes_but_not_a_fund_beside_its_own(self):
+        days = [f"2026-03-{d:02}" for d in range(2, 14)]
+        ledger = importers.load([self.ieb_file("2026-03-02", "2026-03-13", moves=[
+            ["2026-03-02", "2026-03-02", "CPRA", n, f"{k} CEDEAR", 10, 10000, -100000, None, None] for n, k in ((2, "KO"), (3, "SPY"), (4, "QQQ"))])])
+        with mock.patch.object(market, "read_cache", return_value={"raw": {"fx:ccl": {d: 1000 for d in days}, **{f"ba:{k}": {d: 10000 + i for i, d in enumerate(days)} for k in ("KO", "SPY", "QQQ")}}}):
+            quotes = market.Market(ledger)
+        saved = {"^GSPC": {"1975-01-02": 70, "2026-03-02": 7000}, "^NDX": {"1985-10-01": 112, "2026-03-02": 28000}}
+        long = {"1975-01-02": 1, "1985-10-01": 4, **{d: 80 for d in days}}
+        with mock.patch.object(history, "_stored", side_effect=lambda key, kind: ({"us": saved.get(key, long), "splits": []}, True)):
+            charts = {k: history.chart(k, ledger.assets[k], quotes) for k in ("KO", "SPY", "QQQ")}
+        self.assertEqual({k: list(c["indexes"]) for k, c in charts.items()}, {"KO": ["S&P 500", "Nasdaq 100"], "SPY": ["Nasdaq 100"], "QQQ": ["S&P 500"]})
+        self.assertEqual(charts["KO"]["indexes"]["S&P 500"][:3], [70, 70, 7000])
+        self.assertEqual(charts["KO"]["indexes"]["Nasdaq 100"][:3], [None, 112, 28000])  # it didn't exist in 1975
+
+
+class RepeatedPrices(Case):
+    def test_only_a_day_when_far_more_than_usual_repeat_counts(self):
+        def market_of(size, still):
+            return {f"T{n}": {"2026-03-02": 100 + n, "2026-03-03": 100 + n + (n >= still), "2026-03-04": 200 + n} for n in range(size)}
+        marked = lambda size, still: len(market.repeated(market_of(size, still)))
+        self.assertEqual([marked(180, n) for n in (24, 59, 60, 180)], [0, 0, 60, 180])  # a third of a whole market
+        self.assertEqual([marked(5, n) for n in (1, 3, 4, 5)], [0, 0, 4, 5])
+        self.assertEqual([marked(n, n) for n in (1, 2, 3)], [0, 0, 3])  # one or two can't tell
+        self.assertEqual({d for _, d in market.repeated(market_of(180, 90))}, {"2026-03-03"})
+
+    def test_the_other_sources_take_over_that_day(self):
+        """Yahoo repeats the 3rd's prices on the 4th. data912 has KO's real one; the others follow the US share."""
+        days, names = ["2026-03-02", "2026-03-03", "2026-03-04", "2026-03-05"], ("KO", "MSFT", "JPM")
+        ledger = importers.load([self.ieb_file("2026-03-02", "2026-03-05", moves=[
+            ["2026-03-02", "2026-03-02", "CPRA", n, f"{k} CEDEAR", 10, 10000, -100000, None, None] for n, k in enumerate(names, 2)])])
+        raw = {"fx:ccl": {d: 1000 for d in days}, "d912:KO": dict(zip(days, (10000, 10100, 10450, 10600)))}
+        for k in names:
+            raw[f"ba:{k}"], raw[f"us:{k}"] = dict(zip(days, (10000, 10100, 10100, 10600))), dict(zip(days, (100, 101, 104, 106)))
+        with mock.patch.object(market, "read_cache", return_value={"raw": raw}):
+            quotes = market.Market(ledger)
+        price = lambda k: [round(quotes.prices[k].at(date.fromisoformat(d))) for d in days]
+        self.assertEqual(price("KO"), [10000, 10100, 10450, 10600])
+        self.assertEqual(price("MSFT"), [10000, 10100, 10400, 10600])
+        self.assertEqual(raw["ba:KO"]["2026-03-04"], 10100)  # what was downloaded stays as it is
+
 
 class Hindsight(Case):
     def sold(self, raw):

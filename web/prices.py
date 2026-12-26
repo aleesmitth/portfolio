@@ -20,8 +20,9 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import history
 import moments
-from market import BENCHMARKS, _attempt, _get, _latest
+from market import BENCHMARKS, _attempt, _get, _latest, repeated
 
 day_number = lambda stamp: int(stamp // 86400)
 FROM = date(date.today().year - 2, 1, 1)
@@ -42,6 +43,23 @@ def closes(symbol, since):
            "last": [meta.get("regularMarketPrice"), meta.get("regularMarketTime")]}
     if symbol in BENCHMARKS:
         out["total"] = [r[2] for r in rows]  # with dividends
+    return out
+
+
+def without_repeats(found):
+    """The same, less the Buenos Aires prices that Yahoo only repeated from another day. With the whole
+    market at hand they stand out, even for someone who owns a single one of these."""
+    quotes = {s: dict(zip(f["days"], f["close"])) for s, f in found.items() if s.endswith(".BA")}
+    last = {s: day_number(found[s]["last"][1] or 0) for s in quotes}
+    for s in quotes:
+        quotes[s].setdefault(last[s], found[s]["last"][0])
+    gone = repeated({s: {d: p for d, p in q.items() if p} for s, q in quotes.items()})
+    out = dict(found)
+    for s in {s for s, _ in gone}:
+        f = found[s]
+        keep = [i for i, d in enumerate(f["days"]) if (s, d) not in gone]
+        out[s] = {**f, "days": [f["days"][i] for i in keep], "close": [f["close"][i] for i in keep],
+                  "last": [None, None] if (s, last[s]) in gone else f["last"]}
     return out
 
 
@@ -139,7 +157,7 @@ def main():
             failed.append(symbol)
         if not found:
             return old["symbols"].get(symbol)
-        save(f"long/{symbol.replace('^GSPC', 'SP500')}.json", found)
+        save(f"long/{history.FILES.get(symbol, symbol)}.json", found)
         keep = [i for i, day in enumerate(found["days"]) if day >= first_day]
         return {**found, **{k: [found[k][i] for i in keep] for k in ("days", "close", "total") if k in found}}
 
@@ -154,8 +172,10 @@ def main():
 
     with ThreadPoolExecutor(4) as pool:
         found = dict(zip(symbols, pool.map(long if full else daily, symbols)))
+        for index, name in history.FILES.items():
+            if full or not before(f"long/{name}.json"):
+                long(index)
         if full:
-            long("^GSPC")
             list(pool.map(moment, cedears))
     if full or not before("earnings.json"):
         dates, ok = patient(reports, {us_symbol(k): k for k in cedears}, date.today())
@@ -163,7 +183,7 @@ def main():
             save("earnings.json", {"updated": date.today().isoformat(), "dates": dates})
         else:
             failed.append("earnings dates")
-    published = {s: f for s, f in found.items() if f}
+    published = without_repeats({s: f for s, f in found.items() if f})
     save("daily.json", {"updated": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                         "from": first_day, "symbols": published})
     print(f"{len(published)} of {len(symbols)} symbols, {len(failed)} downloads failed {failed[:8]}")

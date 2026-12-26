@@ -18,6 +18,7 @@ companies report earnings come from the web version's page, in one list for ever
 ## How it calculates
 
 - **Dollars at each day's rate.** Every purchase, sale, dividend and cost uses the rate of its own day (CCL, or MEP if chosen). On some holidays the published buying and selling rates are far apart (over 10%): that day uses the one before.
+- **Prices repeated from another day aren't used.** Now and then Yahoo lists the previous price again for much of the market, after a holiday or when it misses a close. When far more prices than usual stand still on one day, those come from data912 instead, or follow the US share, as on holidays in Argentina. It's worked out from the prices themselves, for any date.
 - **IEB's own dollar figures are different**, because it converts at a lower rate, close to the official one. In pesos the two match.
 - **Return** is time-weighted. **Yearly return** is XIRR, on the money while it was invested.
 - **Sales** use the oldest purchase first (FIFO).
@@ -25,6 +26,7 @@ companies report earnings come from the web version's page, in one list for ever
 - **If you moved everything from Balanz to IEB**, it opens on the IEB portfolio. Holdings moved from Balanz are in it from the day they were bought at Balanz, at the price paid. "Closed at Balanz" has only what was bought and sold there, and the two add up to "Both".
 - **Balanz dividends** on a ticker that was partly moved are split by units held that day.
 - **S&P 500 comparison** on Overview puts your new money into the index on the days you invested it and never sells, dividends reinvested. Money from a sale that you invest again isn't new: it was already in the index. The "?" also gives the result of copying your sales: selling the same dollars of the index each time you sold, and buying them back when you bought again.
+- **Overview's return chart** shows the S&P 500, and the Nasdaq 100 if you ask for it: the names above the chart show and hide each line. Charts of a single ticker work the same way. Each device remembers it.
 - **The % under Profit** is on the money you put in: today's value, cash included, less the profit. The "Your profit over time" chart gives the same % for any day, and can be drawn in % so that old gains are as visible as today's.
 - **Returns cover invested money only**, not idle cash.
 - **`Gastos` on Balanz dividends counts as a cost**, as its file says, even though on some it's about as much as the dividend itself and Balanz publishes a much lower fee.
@@ -39,7 +41,7 @@ companies report earnings come from the web version's page, in one list for ever
 - **"Did trading pay off?"** compares what your stocks and CEDEARs made with never having sold any in the period. You'd still have what you held at its start, and what new money bought, the same idea as the S&P 500 comparison: a purchase paid for by a sale wouldn't have happened. Both sides include trading costs and leave dividends out, because those of shares already sold aren't known.
 - **"Next earnings"** has the days companies have confirmed. Until then it's an estimate, shown as "around": the same week as last year. Over a year of real dates that was the same day 57% of the time, and within a week 97%.
 - **Holdings and Performance have no period to choose.** Holdings is as of today, and Performance covers everything since your first purchase.
-- **A ticker against the S&P 500** puts each purchase's dollars in the index on the same day and takes them out when those units were sold, dividends included. The lines on its chart are prices only; the index is drawn from the ticker's starting price, with its real value written beside it.
+- **A ticker against the S&P 500** puts each purchase's dollars in the index on the same day and takes them out when those units were sold, dividends included. The lines on its chart are prices only; each index is drawn from the ticker's starting price, with its real value written beside it.
 - **Colours mean the same in every chart:** blue is yours (your portfolio, what you deposit and withdraw), grey is what it's compared with (the indexes, the money put in, your average cost), green is gained or received and red is lost or paid. On price charts, ▲ is a purchase and ▼ a sale.
 - **"What each broker charges"** compares the two, so it always covers every trade at both, even while you're looking at only one. IEB charges no commission, but its list leaves out the post-trade rights, so the cost is the cash moved less the amount traded. IEB's fixed fee for each month with trades (`NDMP`) is shown apart from its other account charges (`ND`), which the statement doesn't explain. Balanz's file has no account fees, only the costs of trades, cauciones and dividends.
 - **Totals in Activity** follow the period and view selected, and count everything: shares, CEDEARs,

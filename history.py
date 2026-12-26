@@ -14,11 +14,13 @@ from statistics import median
 from urllib.parse import quote
 
 from importers import BOND, CEDEAR, STOCK
-from market import CACHE, FX_SERIES, Series, _attempt, _data912, _get, _latest
+from market import BENCHMARKS, CACHE, FX_SERIES, Series, _attempt, _data912, _get, _latest
 
 FOLDER = CACHE.parent / "history"
 MAX_AGE = 24 * 3600
-INDEX = "S&P 500"  # the index itself, without dividends, like the prices beside it
+INDEX = "index"
+INDEXES = {"S&P 500": "^GSPC", "Nasdaq 100": "^NDX"}  # the indexes themselves, without dividends, like the prices beside them
+FILES = {"^GSPC": "SP500", "^NDX": "NASDAQ100"}  # what their files are called
 _guard, _locks = threading.Lock(), {}
 
 
@@ -37,7 +39,7 @@ def _yahoo_long(symbol):
 def _download(key, kind):
     """({"us": closes} or {"ccl": closes, "mep": closes} in dollars, plus "splits"; all ok?)"""
     if kind == INDEX:
-        (closes, _), ok = _attempt(_yahoo_long, "^GSPC", default=({}, []))
+        (closes, _), ok = _attempt(_yahoo_long, key, default=({}, []))
         return {"us": closes, "splits": []}, ok
     if kind == CEDEAR:
         (us, _), first = _attempt(_yahoo_long, key.replace("BRKB", "BRK-B"), default=({}, []))
@@ -61,7 +63,7 @@ def _stored(key, kind):
     """The saved download, refreshed once a day. (data, ok)"""
     if kind not in (CEDEAR, STOCK, BOND, INDEX):
         return {"splits": []}, True
-    path = FOLDER / f"{key}.json"
+    path = FOLDER / f"{FILES.get(key, key)}.json"
     with _guard:
         lock = _locks.setdefault(key, threading.Lock())
     with lock:
@@ -83,11 +85,12 @@ def _stored(key, kind):
 
 def chart(key, asset, market):
     """Dollar prices per day, in today's units so that a split doesn't look like a crash."""
-    compared = asset["type"] in (CEDEAR, STOCK) and key != "SPY"  # SPY is the index
-    with ThreadPoolExecutor(1) as pool:
-        waiting = pool.submit(_stored, "SP500", INDEX) if compared else None
+    # SPY and QQQ aren't compared with the index they follow
+    names = [n for n in INDEXES if n != BENCHMARKS.get(key)] if asset["type"] in (CEDEAR, STOCK) else []
+    with ThreadPoolExecutor(2) as pool:
+        waiting = {n: pool.submit(_stored, INDEXES[n], INDEX) for n in names}
         data, ok = _stored(key, asset["type"])
-        index = Series({date.fromisoformat(d): p for d, p in waiting.result()[0]["us"].items()}) if compared else None
+        indexes = {n: Series({date.fromisoformat(d): p for d, p in w.result()[0]["us"].items()}) for n, w in waiting.items()}
     splits = market.split_days[key] + [(date.fromisoformat(d), f) for d, f in data["splits"] if not any(
         abs((date.fromisoformat(d) - day).days) <= 15 for day, _ in market.split_days[key])]
     today_units = lambda d: 1 / prod(f for day, f in splits if d < day)
@@ -107,5 +110,5 @@ def chart(key, asset, market):
     days = sorted(line)
     return {"days": days, "price": [line[d] for d in days], "own_from": own_from, "own_to": own_to,
             "splits": sorted((d, f) for d, f in splits if own_from and d > own_from - timedelta(days=1)),
-            "index": [index.at(d) if d >= index.days[0] else None for d in days] if index else None,
+            "indexes": {n: [s.at(d) if d >= s.days[0] else None for d in days] for n, s in indexes.items() if s},
             "follows_us": bool(data.get("us")), "complete": ok}

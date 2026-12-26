@@ -48,7 +48,7 @@ const ICONS = {
 };
 ICONS.closed = `${ICONS.eye}<path d="M4 3.5l16 17"/>`;
 const saved = (() => { try { return JSON.parse(localStorage.getItem('view')) || {}; } catch { return {}; } })();
-const filters = { range: 'ALL', broker: '', scope: 'all', fx: 'ccl', profitIn: 'Dollars', hide: false, ...saved };
+const filters = { range: 'ALL', broker: '', scope: 'all', fx: 'ccl', profitIn: 'Dollars', compare: ['S&P 500'], compareTicker: ['S&P 500'], hide: false, ...saved };
 if (filters.private) filters.hide = true;
 let state = null, messages = [], request = 0;
 // updating: what's shown is from last time, until Python has started. trouble: why it stayed like that
@@ -258,9 +258,8 @@ function card(title, note, body, tableOf, about) {
   if (tableOf) {
     let twin = null;
     const button = iconButton('table', 'Show as a table', { class: 'tool', onclick: () => {
-      twin ??= tableOf();
-      const show = !twin.isConnected;
-      if (show) content.after(twin); else twin.remove();
+      const show = !twin?.isConnected;
+      if (show) content.after(twin = tableOf()); else twin.remove();
       content.hidden = show;
       button.innerHTML = icon(show ? 'chart' : 'table');
       button.title = show ? 'Show as a chart' : 'Show as a table';
@@ -571,20 +570,31 @@ function reorder(list, box, done) {
   });
 }
 
+// The names of the indexes are also the buttons that show and hide their lines. Which ones are on is kept in filters[place]
+const lineSwitches = (names, place, redraw) => names.map((name) => el('button', { class: 'line-switch', 'aria-pressed': String(filters[place].includes(name)), onclick: (e) => {
+  const on = !filters[place].includes(name);
+  filters[place] = on ? [...filters[place], name] : filters[place].filter((n) => n !== name);
+  remember();
+  e.currentTarget.setAttribute('aria-pressed', String(on));
+  redraw();
+} }, el('i', { class: 'line', style: `background:${MARKET[name]}` }), name));
+
 // ── Overview ────────────────────────────────────────────────────────────────
 function overview(later) {
   const p = state.performance, since = shortDate(p.days[0]);
   const out = [mismatch(), heroRow(p), oldStatement(), reportingSoon(), myFigures()];
-  const lines = [{ name: 'Your portfolio', short: 'You', color: MINE, values: p.index, width: 2.5 }];
-  Object.entries(p.benchmarks).forEach(([name, b]) => lines.push({ name, short: name, color: MARKET[name], values: b.index, width: 1.5 }));
-  const growth = el('div', { class: 'chart' });
-  out.push(card('Return compared with the market', `How much $1 invested on ${since} would have grown. Adding or taking out money doesn’t move your line.`, [legend(lines), growth],
-    () => table([{ name: 'Date', get: (r) => r.d, show: (r) => shortDate(r.d), left: true }, ...lines.map((s) => ({ name: s.name, get: (r) => s.values[r.i], show: (r) => signedPercent(s.values[r.i]) }))],
+  const mine = { name: 'Your portfolio', short: 'You', color: MINE, values: p.index, width: 2.5 }, growth = el('div', { class: 'chart' });
+  const lines = () => [mine, ...Object.entries(p.benchmarks).filter(([name]) => filters.compare.includes(name)).map(([name, b]) => ({ name, short: name, color: MARKET[name], values: b.index, width: 1.5 }))];
+  const drawGrowth = () => lineChart(growth, { days: p.days, series: lines(), zero: true, format: (v) => signedPercent(v), tick: (v, end) => (end ? signedPercent(v, 0) : percent(v, 0)), height: 300, label: `Portfolio return: ${lines().map((s) => `${s.name} ${signedPercent(s.values.at(-1))}`).join(', ')}` });
+  const key = legend([{ ...mine, name: narrow.matches ? mine.short : mine.name }]);
+  key.append(...lineSwitches(Object.keys(p.benchmarks), 'compare', drawGrowth));
+  out.push(card('Return compared with the market', `How much $1 invested on ${since} would have grown. Adding or taking out money doesn’t move your line.`, [key, growth],
+    () => table([{ name: 'Date', get: (r) => r.d, show: (r) => shortDate(r.d), left: true }, ...lines().map((s) => ({ name: s.name, get: (r) => s.values[r.i], show: (r) => signedPercent(s.values[r.i]) }))],
       p.days.map((d, i) => ({ d, i })), { sort: 'Date', tall: true }), [
       mini('An example', ['You have', 'Your line'], [['You deposit $100', '$100', '0%'], ['It grows 10%', '$110', '+10%'],
         ['You deposit $1,000', '$1,110', '+10%'], ['It all grows 10%', '$1,221', '+21%']], true),
-      'It’s the same as 10% compounding twice. The S&P 500 and Nasdaq lines work the same way.']));
-  later(() => lineChart(growth, { days: p.days, series: lines, zero: true, format: (v) => signedPercent(v), tick: (v, end) => (end ? signedPercent(v, 0) : percent(v, 0)), height: 300, label: `Portfolio return ${signedPercent(p.twr)} compared with benchmarks` }));
+      'It’s the same as 10% compounding twice. The S&P 500 and Nasdaq lines work the same way. Tap their names above the chart to show or hide them.']));
+  later(drawGrowth);
 
   const worth = [{ name: 'Portfolio value', color: MINE, values: p.value, width: 2.5 }, { name: 'Money you put in', color: PUT_IN, values: p.invested, dash: true, width: 1.5 }];
   const gap = { above: { name: 'Profit', color: GAIN, shape: 'box' }, below: { name: 'Loss', color: LOSS, shape: 'box' },
@@ -1141,18 +1151,18 @@ function tickers() {
 const SPANS = { '1M': 30, '3M': 91, '6M': 182, '1Y': 365, '5Y': 1826 };
 const daysBefore = (iso, n) => new Date(Date.parse(iso) - n * 864e5).toISOString().slice(0, 10);
 
-let withIndex = true;  // whether ticker charts also draw the S&P 500
 function priceChart(d, past) {
   const { days: all, price } = past, last = all[all.length - 1], first = d.summary?.first;
   const starts = { '1M': 0, '3M': 0, '6M': 0, YTD: `${last.slice(0, 4)}-01-01`, '1Y': 0, '5Y': 0, All: all[0] };
   for (const [name, n] of Object.entries(SPANS)) starts[name] = daysBefore(last, n);
   if (first) starts['My trades'] = daysBefore(first, 30);
   const offered = ['My trades', '1M', '3M', '6M', 'YTD', '1Y', '5Y', 'All'].filter((k) => k === 'All' || starts[k] > all[0]);
-  const chart = el('div', { class: 'chart' }), facts = el('div', { class: 'facts' }), note = el('p', { class: 'muted small' }), key = el('div', { class: 'legend' });
+  const chart = el('div', { class: 'chart' }), facts = el('div', { class: 'facts' }), note = el('p', { class: 'muted small' }), indexes = Object.keys(past.indexes);
   const ticker = state.assets[d.key].ticker || d.name;
   const asked = el('div', { class: 'pick muted small', 'aria-live': 'polite' });
   let choice = offered[0], picked = null;  // picked: the day whose average cost is shown, or null for today's
-  const compare = past.index && el('button', { class: 'quiet', text: 'Compare with S&P 500', onclick: () => { withIndex = !withIndex; draw(choice); } });
+  const key = el('div', { class: 'legend' }, indexes.length > 0 && el('span', {}, el('i', { class: 'line', style: `background:${MINE}` }), ticker), lineSwitches(indexes, 'compareTicker', () => draw(choice)),
+    el('span', {}, el('b', { class: 'up', text: '▲' }), 'Purchase'), el('span', {}, el('b', { class: 'down', text: '▼' }), 'Sale'));
   const pick = el('div', { class: 'segments', role: 'group', 'aria-label': 'Period' });
   // Trades from before a split are drawn in today's units, like the line
   const unit = (day) => past.splits.reduce((f, [when, factor]) => (day < when ? f / factor : f), 1);
@@ -1162,13 +1172,13 @@ function priceChart(d, past) {
     pick.replaceChildren(...offered.map((k) => el('button', { text: k, 'aria-pressed': String(k === choice), onclick: () => draw(k) })));
     let shown = all.map((_, i) => i).filter((i) => all[i] >= starts[choice]);
     const every = shown.map((i) => price[i]);
-    // The index starts at the ticker's price, so the gap shows which one did better
-    const base = past.index?.[shown[0]], line = withIndex && base ? shown.map((i) => (past.index[i] / base) * every[0]) : null;
+    // An index starts at the ticker's price, so the gap shows which one did better. The Nasdaq 100 is younger than some companies
+    const lines = indexes.filter((name) => filters.compareTicker.includes(name)).map((name) => ({ name, real: past.indexes[name], from: shown.find((i) => past.indexes[name][i] != null) })).filter((l) => l.from != null);
+    const total = every[every.length - 1] / every[0] - 1, begins = all[shown[0]];
     // One point a week is plenty for decades, and keeps the time axis even
     const week = (i) => Math.floor((Date.parse(all[i]) / 864e5 + 3) / 7);
     if (shown.length > 1600) shown = shown.filter((i, n) => n === shown.length - 1 || week(i) !== week(shown[n + 1]));
-    const days = shown.map((i) => all[i]), values = shown.map((i) => price[i]), indexed = line && shown.map((i) => (past.index[i] / base) * every[0]);
-    compare?.setAttribute('aria-pressed', String(withIndex));
+    const days = shown.map((i) => all[i]), values = shown.map((i) => price[i]);
     if (picked && picked < days[0]) picked = null;
     const then = picked && d.averages.filter((a) => a.day <= picked).at(-1), average = picked ? then?.average : d.holding?.average;
     asked.replaceChildren(...(picked ? [el('span', {}, ...(average == null ? [`You held no ${ticker} at the end of ${shortDate(picked)}.`] : [`On ${shortDate(picked)} you held ${units(then.units)}, at an average cost of `, el('strong', { text: cents(average) }), '.'])),
@@ -1178,24 +1188,24 @@ function priceChart(d, past) {
       return { index: at < 0 ? days.length - 1 : at, day: t.day, value: t.price * unit(t.day), kind: t.side, text: `${units(t.qty)} ${t.us ? 'CEDEARs ' : ''}at ${cents(t.price)}`,
         also: t.us && (t.us.then ? { value: `≈${cents(t.us.then)}`, label: 'US share when you traded' } : { value: cents(t.us.price), label: t.us.day === t.day ? 'US share, at that day’s close' : `US share, at the close of ${shortDate(t.us.day)}` }) };
     });
-    const total = every[every.length - 1] / every[0] - 1;
-    const theirs = line && line[line.length - 1] / line[0] - 1;
-    facts.replaceChildren(...[['Change', change(total, signedPercent(total))], ...(line ? [['S&P 500', change(theirs, signedPercent(theirs))]] : []), ['High', cents(Math.max(...every))], ['Low', cents(Math.min(...every))],
+    facts.replaceChildren(...[['Change', change(total, signedPercent(total))], ...lines.map(({ name, real, from }) => {
+      const theirs = real.at(-1) / real[from] - 1;
+      return [all[from] > begins ? `${name} since ${all[from].slice(0, 4)}` : name, change(theirs, signedPercent(theirs))];
+    }), ['High', cents(Math.max(...every))], ['Low', cents(Math.min(...every))],
       ['Your trades here', String(mask(markers.length))]].map(([k, v]) => el('span', {}, `${k} `, el('strong', {}, v))));
-    key.replaceChildren(...[line && el('span', {}, el('i', { class: 'line', style: `background:${MINE}` }), ticker), line && el('span', {}, el('i', { class: 'line', style: `background:${MARKET['S&P 500']}` }), 'S&P 500 index, from the same starting point'),
-      el('span', {}, el('b', { class: 'up', text: '▲' }), 'Purchase'), el('span', {}, el('b', { class: 'down', text: '▼' }), 'Sale')].filter(Boolean));
     note.textContent = [
       past.follows_us && days[0] < past.own_from ? `Before ${shortDate(past.own_from)} the line follows the US share price, converted to CEDEAR units.` : '',
       d.source === 'Your trades' ? 'There are no public quotes, so it’s drawn between the prices you paid and received.' : '',
       past.splits.length ? 'Prices and trades before a split are shown in today’s units.' : '',
-      line ? `The scale is ${ticker}’s price. The S&P 500 starts at the same point so you can compare them, but its label shows the index’s real value. Both lines are prices only, without dividends. Your own comparison, at the top, uses the days you bought and sold, so the two can differ.` : '',
+      lines.length ? `The scale is ${ticker}’s price. Each index starts at the same point so you can compare them, but its label shows its real value. All lines are prices only, without dividends. Your own comparison with the S&P 500, at the top, uses the days you bought and sold, so the two can differ.` : '',
       past.complete ? '' : 'Older prices couldn’t be downloaded. Try again later.'].filter(Boolean).join(' ');
-    lineChart(chart, { days, series: [{ name: line ? ticker : 'Price', short: line && ticker, color: MINE, values }, ...(line ? [{ name: 'S&P 500', short: 'S&P 500', color: MARKET['S&P 500'], values: indexed, width: 1.5, real: { values: shown.map((i) => past.index[i]), format: (v) => mask(v.toLocaleString('en-US', { maximumFractionDigits: 0 })) } }] : [])], format: cents, tick: (v, end) => (end ? cents(v) : compact(v)), height: innerWidth < 700 ? 260 : 380, markers,
+    lineChart(chart, { days, series: [{ name: lines.length ? ticker : 'Price', short: lines.length > 0 && ticker, color: MINE, values }, ...lines.map(({ name, real, from }) => ({ name, short: name, color: MARKET[name], width: 1.5,
+      values: shown.map((i) => (real[i] == null ? null : (real[i] / real[from]) * price[from])), real: { values: shown.map((i) => real[i]), format: (v) => mask(v.toLocaleString('en-US', { maximumFractionDigits: 0 })) } }))], format: cents, tick: (v, end) => (end ? cents(v) : compact(v)), height: innerWidth < 700 ? 260 : 380, markers,
       reference: average != null && { name: picked ? 'Average cost then' : 'Your average cost', value: average },
       picked: picked ? Math.max(0, days.findIndex((x) => x >= picked)) : null,
       onpick: (i, close) => { picked = picked && Math.abs(days.findIndex((x) => x >= picked) - i) <= close ? null : days[i]; hideTip(); draw(choice); }, label: `${d.name} price with your purchases and sales` });
   };
-  return { node: el('div', {}, el('div', { class: 'chart-top' }, el('div', { class: 'month' }, pick, compare), facts), key, asked, chart, !narrow.matches && note), note,
+  return { node: el('div', {}, el('div', { class: 'chart-top' }, el('div', { class: 'month' }, pick), facts), key, asked, chart, !narrow.matches && note), note,
     draw: () => draw(offered[0]) };
 }
 

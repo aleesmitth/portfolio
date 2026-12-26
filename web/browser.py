@@ -52,7 +52,7 @@ def get(url):
         if not found:
             raise urllib.error.HTTPError(url, 404, "", None, None)
     else:
-        found = download(f"prices/long/{symbol.replace('^GSPC', 'SP500')}.json")
+        found = download(f"prices/long/{history.FILES.get(symbol, symbol)}.json")
     rows = [i for i, day in enumerate(found["days"]) if day >= since]
     pick = lambda name: [found[name][i] for i in rows]
     price, when = found["last"]

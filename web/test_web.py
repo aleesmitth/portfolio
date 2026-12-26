@@ -56,10 +56,38 @@ class Web(unittest.TestCase):
             asked("MSFT", date(2026, 3, 1))
         self.assertEqual(browser.needed, {"prices/long/MSFT.json"})
 
+    def test_an_index_missing_from_the_folder_is_downloaded_during_the_day_too(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(prices, "_get", return_value=YAHOO) as get, mock.patch("builtins.print"):
+            kept = {"daily.json": {"updated": "", "from": 0, "symbols": PUBLISHED}, "earnings.json": {"dates": {}}, "long/SP500.json": PUBLISHED["MSFT"]}
+            for name, value in kept.items():
+                path = Path(folder) / name
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(json.dumps(value), encoding="utf-8")
+            with mock.patch.object(sys, "argv", ["prices.py", folder, "--only", "MSFT"]):
+                self.assertEqual(prices.main(), 0)
+            asked_for = " ".join(c.args[0] for c in get.call_args_list)
+            self.assertIn("%5ENDX", asked_for)
+            self.assertNotIn("%5EGSPC", asked_for)
+            browser.provide("prices/long/NASDAQ100.json", 200, (Path(folder) / "long/NASDAQ100.json").read_text(encoding="utf-8"))
+            self.assertEqual(browser.history._yahoo_long("^NDX")[0]["2026-03-02"], 50.25)
+
     def test_all_downloads_are_asked_for_at_once(self):
         with self.assertRaises(browser.Missing), browser.Pool(8) as pool:
             pool.map(browser.download, ["https://a", "https://b"])
         self.assertLessEqual({"https://a", "https://b"}, browser.needed)
+
+    def test_prices_repeated_from_another_day_are_not_published(self):
+        stock = lambda still, last=6: {"days": [1, 2, 3, 4], "close": [10, 11, 11 if still else 12, 13], "splits": [], "last": [14, last * 86400]}
+        found = {"KO": stock(True), **{f"T{n}.BA": stock(n < 15) for n in range(30)}}
+        found["T1.BA"]["last"] = [13, 4 * 86400]
+        new = prices.without_repeats(found)
+        self.assertEqual(new["T0.BA"], {**stock(True), "days": [1, 2, 4], "close": [10, 11, 13]})
+        self.assertEqual((new["T20.BA"], new["KO"]), (stock(False), stock(True)))
+        self.assertEqual(prices.without_repeats(new), new)
+        # The price of the moment can be the repeated one
+        for f in found.values():
+            f["last"] = [13, 5 * 86400]
+        self.assertEqual({tuple(f["last"]) for s, f in prices.without_repeats(found).items() if s != "KO"}, {(None, None)})
 
     def test_unknown_symbol_and_no_connection_are_told_apart(self):
         self.publish()

@@ -5,6 +5,7 @@ each is checked against prices the user really traded at before being trusted:
   1. Yahoo Finance, the Buenos Aires listing (.BA), in pesos
   2. data912.com, in pesos
   3. the US share price x CCL / CEDEAR ratio, the ratio being fitted to the trades
+A price that a source only repeats from another day isn't used (see repeated).
 The days companies report earnings come in one list for every ticker (see web/prices.py).
 """
 
@@ -14,6 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from bisect import bisect_left, bisect_right
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from math import prod
@@ -49,6 +51,23 @@ def _latest(result, *series):
         for prices in series:
             if prices and day > max(prices):
                 prices[day] = price
+
+
+def repeated(quotes):
+    """{(symbol, day)} of the prices that aren't really from that day, given {symbol: {day: price}}.
+
+    Now and then Yahoo lists the previous price again for much of the market: after a holiday, or when
+    it misses a close. A few prices that don't move are normal, but not a third of a whole market, or
+    nearly all of a handful."""
+    same, compared = defaultdict(set), Counter()
+    for symbol, prices in quotes.items():
+        days = sorted(prices)
+        for before, day in zip(days, days[1:]):
+            compared[day] += 1
+            if prices[day] == prices[before]:
+                same[day].add(symbol)
+    usual = lambda n: max(3, n * (1 / 3 if n >= 20 else 0.8))
+    return {(symbol, day) for day, found in same.items() if len(found) >= usual(compared[day]) for symbol in found}
 
 
 def _yahoo(symbol, since):
@@ -212,6 +231,10 @@ class Market:
     def __init__(self, ledger, fx="ccl"):
         cache = read_cache()
         raw = cache.get("raw", {})
+        for source in ("ba", "d912"):
+            quotes = {k: raw[k] for k in (f"{source}:{a}" for a in ledger.assets if ledger.assets[a]["type"] in (CEDEAR, STOCK)) if k in raw}
+            gone = repeated(quotes)
+            raw = {**raw, **{k: {d: p for d, p in v.items() if (k, d) not in gone} for k, v in quotes.items()}}
         self.updated = cache.get("updated")
         self.fx_name = fx
         self.fx = Series(_parse(raw.get(f"fx:{fx}", {})) or ledger.rates[fx])

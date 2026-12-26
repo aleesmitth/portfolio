@@ -99,6 +99,9 @@ main.busy { opacity: .5; }
 .column.on path { filter: brightness(1.15); } .column:focus { outline: none; } .column:focus-visible rect { stroke: var(--s1); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; } .legend strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.legend:has(.line-switch) { align-items: center; gap: 6px 8px; margin-bottom: 8px; } .legend > span:has(+ .line-switch) { margin-right: 6px; }
+.line-switch { display: inline-flex; gap: 6px; align-items: center; padding: 5px 11px; background: none; border: 1px solid var(--line); border-radius: 16px; color: var(--ink-2); font-size: 13px; }
+.line-switch[aria-pressed=true] { background: var(--hover); border-color: var(--axis); color: var(--ink); } .line-switch[aria-pressed=false] i { opacity: .35; }
 .legend i { width: 14px; height: 3px; border-radius: 2px; } .legend i.dash { height: 0; border-top: 2px dashed; border-radius: 0; } .legend i.box { width: 10px; height: 10px; border-radius: 3px; }
 .tooltip { position: fixed; z-index: 50; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; box-shadow: 0 4px 18px rgba(0,0,0,.16); font-size: 13px; max-width: 320px; font-variant-numeric: tabular-nums; }
 .tip-title { color: var(--ink-2); margin-bottom: 2px; } .tip-row { display: flex; align-items: center; gap: 7px; } .tip-row span:last-child { color: var(--ink-2); }
