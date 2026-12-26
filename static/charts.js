@@ -42,21 +42,64 @@ export const monthLabel = (iso) => `${MONTHS[+iso.slice(5, 7) - 1]} ${iso.slice(
 const tip = el('div', { class: 'tooltip', role: 'status', hidden: true });
 document.body.append(tip);
 
-export function showTip(x, y, title, rows) {
+// chart: where it is on the screen, when it's a finger that asks
+function showTip(x, y, title, rows, chart) {
   tip.replaceChildren(el('div', { class: 'tip-title', text: title }), ...rows.map((r) => el('div', { class: 'tip-row' },
     r.color ? el('span', { class: 'tip-key', style: `background:${r.color}` }) : null,
     el('strong', { text: r.value }), el('span', { text: r.label }))));
   // An open dialog covers the page, so the tooltip has to live inside it
-  (document.querySelector('dialog[open]') || document.body).append(tip);
+  const dialog = document.querySelector('dialog[open]');
+  (dialog || document.body).append(tip);
   tip.hidden = false;
   tip.style.left = '0px';  // near the right edge it would be measured squeezed
   const box = tip.getBoundingClientRect();
-  const left = x + 16 + box.width > innerWidth - 8 ? x - box.width - 16 : x + 16;
+  let left = x + 16 + box.width > innerWidth - 8 ? x - box.width - 16 : x + 16, top = y - box.height / 2;
+  if (chart) {  // above the chart, clear of the finger, or below when there's no room
+    const roof = dialog ? 8 : document.querySelector('header').getBoundingClientRect().bottom + 6, floor = dialog ? innerHeight - 8 : document.querySelector('nav').getBoundingClientRect().top - 6;
+    const above = chart.top - box.height - 2, below = chart.bottom + 2;
+    left = x - box.width / 2;
+    top = above < roof && below + box.height <= floor ? below : Math.max(roof, above);
+  }
   tip.style.left = `${Math.max(8, Math.min(left, innerWidth - box.width - 8))}px`;
-  tip.style.top = `${Math.max(8, Math.min(y - box.height / 2, innerHeight - box.height - 8))}px`;
+  tip.style.top = `${Math.max(8, Math.min(top, innerHeight - box.height - 8))}px`;
 }
-export const hideTip = () => { tip.hidden = true; };
+let shown = null;  // the chart it belongs to, and how to clear its marks
+export const hideTip = () => { tip.hidden = true; shown?.clear(); shown = null; };
+const showing = (root, clear) => { if (shown?.root !== root) hideTip(); shown = { root, clear }; };
 addEventListener('scroll', hideTip, true);
+addEventListener('pointerdown', (e) => { if (shown && !shown.root.contains(e.target)) hideTip(); }, true);
+
+// A mouse shows the values as it moves over a chart. A finger does by tapping, holding or sliding sideways,
+// so scrolling past shows nothing, and what it shows stays once it's lifted.
+function explore(root, show, clear, onpick) {
+  let finger = false, from = null, hold;
+  const open = (e) => { showing(root, clear); show(e.clientX, e.clientY, finger); };
+  const lift = () => { clearTimeout(hold); from = null; };
+  root.addEventListener('pointerdown', (e) => {
+    finger = e.pointerType === 'touch';
+    if (!finger || !e.isPrimary) return;
+    from = { x: e.clientX, y: e.clientY, sliding: false };
+    hold = setTimeout(() => { from.sliding = true; open(e); }, 250);
+  });
+  root.addEventListener('pointermove', (e) => {
+    finger = e.pointerType === 'touch';
+    if (!finger) { open(e); return; }
+    if (!from || !e.isPrimary) return;
+    if (!from.sliding) {
+      const across = Math.abs(e.clientX - from.x), along = Math.abs(e.clientY - from.y);
+      if (Math.max(across, along) < 8) return;
+      clearTimeout(hold);
+      if (along > across) { from = null; return; }
+      from.sliding = true;
+    }
+    open(e);
+  });
+  root.addEventListener('touchmove', (e) => { if (from?.sliding && e.cancelable) e.preventDefault(); }, { passive: false });  // the page stays still meanwhile
+  root.addEventListener('pointerup', lift);
+  root.addEventListener('pointercancel', lift);
+  root.addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') hideTip(); });
+  root.addEventListener('click', (e) => { if (finger && !onpick) open(e); });
+}
 
 // An item can carry its total; one without a colour is just a figure
 export function legend(items) {
@@ -175,7 +218,7 @@ export function lineChart(host, { days, series, format, tick, height = 280, zero
     root.append(cursor);
     let current = days.length - 1;
     const close = Math.max(0, Math.round(4 / (w / days.length)));
-    const select = (i, clientX, clientY) => {
+    const select = (i, clientX, clientY, finger) => {
       current = Math.max(0, Math.min(days.length - 1, i));
       cursor.setAttribute('visibility', 'visible');
       hair.setAttribute('x1', x(current)); hair.setAttribute('x2', x(current));
@@ -187,29 +230,23 @@ export function lineChart(host, { days, series, format, tick, height = 280, zero
       const box = root.getBoundingClientRect();
       const near = markers.filter((k) => Math.abs(k.index - current) <= close);
       const apart = gap && series[0].values[current] - series[1].values[current], kind = gap && gap[apart < 0 ? 'below' : 'above'];
-      showTip(clientX ?? box.left + x(current), clientY ?? box.top + height / 2, shortDate(days[current]), [
+      showTip(finger ? box.left + x(current) : clientX ?? box.left + x(current), clientY ?? box.top + height / 2, shortDate(days[current]), [
         ...series.map((s) => ({ color: s.color, value: s.values[current] == null ? '–' : written(s, current, format), label: s.name })),
         ...(gap ? [{ color: kind.color, value: gap.format(apart, current), label: kind.name }] : []),
-        ...near.flatMap((k) => [{ value: k.kind, label: `${k.text}${k.day === days[current] ? '' : `, on ${shortDate(k.day)}`}` }, ...(k.also ? [k.also] : [])])]);
+        ...near.flatMap((k) => [{ value: k.kind, label: `${k.text}${k.day === days[current] ? '' : `, on ${shortDate(k.day)}`}` }, ...(k.also ? [k.also] : [])])], finger && box);
     };
-    const leave = () => { cursor.setAttribute('visibility', 'hidden'); hideTip(); };
-    root.addEventListener('pointermove', (e) => {
-      const box = root.getBoundingClientRect();
-      select(Math.round(((e.clientX - box.left - m.left) / w) * (days.length - 1)), e.clientX, e.clientY);
-    });
-    root.addEventListener('pointerleave', leave);
-    root.addEventListener('blur', leave);
+    const clear = () => cursor.setAttribute('visibility', 'hidden');
+    const at = (clientX) => Math.round(((clientX - root.getBoundingClientRect().left - m.left) / w) * (days.length - 1));
+    explore(root, (clientX, ...rest) => select(at(clientX), clientX, ...rest), clear, onpick);
+    root.addEventListener('blur', () => { if (shown?.root === root) hideTip(); });
     root.addEventListener('keydown', (e) => {
       const move = { ArrowLeft: -1, ArrowRight: 1, PageUp: -21, PageDown: 21 }[e.key];
-      if (move) { e.preventDefault(); select(current + move); }
+      if (move) { e.preventDefault(); showing(root, clear); select(current + move); }
       if (onpick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onpick(current, close); }
     });
     if (onpick) {
       root.style.cursor = 'pointer';
-      root.addEventListener('click', (e) => {
-        const i = Math.round(((e.clientX - root.getBoundingClientRect().left - m.left) / w) * (days.length - 1));
-        onpick(Math.max(0, Math.min(days.length - 1, i)), close);
-      });
+      root.addEventListener('click', (e) => onpick(Math.max(0, Math.min(days.length - 1, at(e.clientX))), close));
     }
     host.replaceChildren(root);
   };
@@ -236,7 +273,7 @@ export function columnChart(host, { labels, series, format, tick, height = 220, 
       root.append(svg('line', { x1: m.left, x2: m.left + w, y1: y(t), y2: y(t), class: t === 0 ? 'axis' : 'grid' }));
       root.append(svg('text', { x: m.left - 8, y: y(t) + 4, 'text-anchor': 'end', class: 'tick' }, tick(t)));
     }
-    const every = Math.ceil(labels.length / Math.max(2, Math.floor(w / 52)));
+    const groups = [], opens = [], every = Math.ceil(labels.length / Math.max(2, Math.floor(w / 52)));
     labels.forEach((name, i) => {
       const cx = m.left + slot * (i + 0.5);
       if (i % every === 0) root.append(svg('text', { x: cx, y: height - 6, 'text-anchor': 'middle', class: 'tick' }, monthLabel(`${name}-01`)));
@@ -254,16 +291,21 @@ export function columnChart(host, { labels, series, format, tick, height = 220, 
         group.append(svg('path', { d: column(cx - bar / 2, a, b, bar, last ? 4 : 0), fill: s.color }));
       });
       group.append(svg('rect', { x: m.left + slot * i, y: m.top, width: slot, height: h, fill: 'transparent' }));
-      const open = (e) => {
+      const open = (clientX, clientY, finger) => {
         const box = root.getBoundingClientRect();
-        showTip(e.clientX ?? box.left + cx, e.clientY ?? box.top + h / 2, monthLabel(`${name}-01`), rows);
+        groups.forEach((g) => g.classList.toggle('on', g === group));
+        showTip(finger ? box.left + cx : clientX ?? box.left + cx, clientY ?? box.top + h / 2, monthLabel(`${name}-01`), rows, finger && box);
       };
-      group.addEventListener('pointermove', open);
-      group.addEventListener('focus', open);
-      group.addEventListener('pointerleave', hideTip);
-      group.addEventListener('blur', hideTip);
+      group.addEventListener('focus', () => { if (group.matches(':focus-visible')) { showing(root, clear); open(); } });  // from the keyboard
+      group.addEventListener('blur', () => { if (shown?.root === root) hideTip(); });
       root.append(group);
+      groups.push(group); opens.push(open);
     });
+    const clear = () => groups.forEach((g) => g.classList.remove('on'));
+    explore(root, (clientX, ...rest) => {
+      const i = Math.floor((clientX - root.getBoundingClientRect().left - m.left) / slot);
+      opens[Math.max(0, Math.min(labels.length - 1, i))](clientX, ...rest);
+    }, clear);
     host.replaceChildren(root);
   };
   draw();
@@ -304,7 +346,7 @@ export function bars(rows, { format, signed = false, max }) {
 const observer = new ResizeObserver((entries) => {
   for (const e of entries) {
     const known = drawn.get(e.target);
-    if (known && Math.abs(known.width - e.contentRect.width) > 1) { known.width = e.contentRect.width; known.draw(); }
+    if (known && Math.abs(known.width - e.contentRect.width) > 1) { known.width = e.contentRect.width; hideTip(); known.draw(); }
   }
 });
 const drawn = new WeakMap();

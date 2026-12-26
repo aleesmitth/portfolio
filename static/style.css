@@ -31,20 +31,18 @@ header { position: sticky; top: 0; z-index: 5; background: var(--surface); borde
 .loading { font: 500 15px/1.5 Geist, system-ui, sans-serif; color: var(--ink-2); }
 nav { position: fixed; inset: auto 0 0; z-index: 5; display: flex; justify-content: center; background: var(--surface); border-top: 1px solid var(--line); } nav:empty { display: none; }
 nav button { flex: 0 1 88px; height: 58px; margin-top: -1px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-top: 2px solid transparent; color: var(--ink-2); }
-nav button:hover { color: var(--ink); } nav button:focus-visible { outline-offset: -4px; }
+nav button:focus-visible { outline-offset: -4px; }
 nav button[aria-current=page] { color: var(--s1); border-color: currentColor; }
 .icon { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.tool { flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 50%; color: var(--ink-2); } .tool:hover { color: var(--ink); }
+.tool { flex: none; width: 44px; height: 44px; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 50%; color: var(--ink-2); }
 #refresh { margin-right: -10px; } #refresh:disabled .icon { animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } }
 .quiet { background: none; border: 1px solid var(--line); border-radius: 7px; padding: 5px 11px; }
-.quiet:hover { background: var(--hover); }
 main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 100px; transition: opacity .15s; }
 main.busy { opacity: .5; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 20px; }
 .segments { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 2px; }
 .segments button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; color: var(--ink-2); }
-.segments button:hover { color: var(--ink); }
 .segments button[aria-pressed=true] { background: light-dark(#257de0, #2b72c4); color: #fff; font-weight: 600; }
 .filters select { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 
@@ -57,7 +55,6 @@ main.busy { opacity: .5; }
 .tile .label { color: var(--ink-2); font-size: 13px; }
 .what { width: 17px; height: 17px; margin-left: 6px; padding: 0; border: 1px solid var(--axis); border-radius: 50%; background: none; color: var(--ink-2); font-size: 11px; font-weight: 600; line-height: 1; vertical-align: 1px; position: relative; }
 .what::after { content: ""; position: absolute; inset: -11px; } /* easier to tap */
-.what:hover { color: var(--ink); border-color: var(--ink-2); }
 .help { position: fixed; inset: auto; margin: 0; visibility: hidden; width: min(340px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 13px 15px; box-shadow: 0 4px 18px rgba(0,0,0,.2); font-size: 13px; font-weight: 400; }
 .help p { margin-top: 7px; color: var(--ink-2); } 
 .mini { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px; }
@@ -79,7 +76,7 @@ main.busy { opacity: .5; }
 .columns > .card { margin: 0; } .columns { margin-bottom: 16px; }
 @media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } main { padding: 16px 14px 84px; } .bar-top { padding: 0 14px; } nav button { flex: 1; } .hero .figure { font-size: 40px; } }
 
-.chart { width: 100%; } .chart svg { display: block; touch-action: pan-y; }
+.chart { width: 100%; } .chart svg { display: block; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .grid { stroke: var(--grid); } .axis { stroke: var(--axis); }
 .tick { fill: var(--ink-2); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .end-label { fill: var(--ink); font-size: 12px; font-weight: 600; }
@@ -88,17 +85,16 @@ main.busy { opacity: .5; }
 .reference { stroke: var(--own); stroke-width: 1.5; stroke-dasharray: 6 4; } .reference-label { fill: var(--ink-2); font-size: 12px; paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; } .picked { stroke: var(--own); stroke-width: 1.5; }
 .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 32px; margin: 4px 0; } .pick strong { color: var(--ink); }
 .marker { stroke: var(--surface); stroke-width: 1.5; } .marker.buy { fill: var(--gain); } .marker.sell { fill: var(--loss); }
-.column:hover path, .column:focus path { filter: brightness(1.15); } .column:focus { outline: none; } .column:focus-visible rect { stroke: var(--s1); }
+.column.on path { filter: brightness(1.15); } .column:focus { outline: none; } .column:focus-visible rect { stroke: var(--s1); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; } .legend strong { color: var(--ink); font-variant-numeric: tabular-nums; }
 .legend i { width: 14px; height: 3px; border-radius: 2px; } .legend i.dash { height: 0; border-top: 2px dashed; border-radius: 0; } .legend i.box { width: 10px; height: 10px; border-radius: 3px; }
-.tooltip { position: fixed; z-index: 50; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; box-shadow: 0 4px 18px rgba(0,0,0,.16); font-size: 13px; max-width: 320px; }
+.tooltip { position: fixed; z-index: 50; pointer-events: none; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 11px; box-shadow: 0 4px 18px rgba(0,0,0,.16); font-size: 13px; max-width: 320px; font-variant-numeric: tabular-nums; }
 .tip-title { color: var(--ink-2); margin-bottom: 2px; } .tip-row { display: flex; align-items: center; gap: 7px; } .tip-row span:last-child { color: var(--ink-2); }
 .tip-key { width: 12px; height: 3px; border-radius: 2px; flex: none; }
 
 .bars { display: grid; gap: 2px; }
 .bar-row { display: grid; grid-template-columns: minmax(84px, 30%) 1fr 76px; gap: 12px; align-items: center; padding: 4px 6px; margin: 0 -6px; border: 0; background: none; text-align: left; border-radius: 6px; width: calc(100% + 12px); }
-button.bar-row:hover { background: var(--hover); }
 .bar-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-track { position: relative; height: 14px; }
 .bar { position: absolute; top: 0; bottom: 0; background: var(--s1); border-radius: 0 4px 4px 0; min-width: 2px; }
@@ -111,12 +107,12 @@ button.bar-row:hover { background: var(--hover); }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 8px 10px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--grid); }
 th { color: var(--ink-2); font-weight: 500; font-size: 12.5px; position: sticky; top: 0; background: var(--surface); z-index: 1; }
-th button { background: none; border: 0; padding: 0; color: inherit; font-weight: inherit; font-size: inherit; } th button:hover { color: var(--ink); }
+th button { background: none; border: 0; padding: 0; color: inherit; font-weight: inherit; font-size: inherit; }
 th[aria-sort] button { color: var(--ink); font-weight: 600; }
 td.left, th.left { text-align: left; } th:first-child, td:first-child { padding-left: 0; } th:last-child, td:last-child { padding-right: 0; }
 tr:last-child td { border-bottom: 0; }
-tr.link { cursor: pointer; } tr.link:hover td { background: var(--hover); }
-.link-name { background: none; border: 0; padding: 0; font-weight: 600; text-align: left; } tr.link:hover .link-name { text-decoration: underline; }
+tr.link { cursor: pointer; }
+.link-name { background: none; border: 0; padding: 0; font-weight: 600; text-align: left; }
 .sub { display: block; color: var(--ink-2); font-size: 12.5px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 
 .heat { table-layout: fixed; min-width: 720px; border-collapse: separate; border-spacing: 2px; }
@@ -132,7 +128,7 @@ tr.link { cursor: pointer; } tr.link:hover td { background: var(--hover); }
 .calendar { table-layout: fixed; border-collapse: separate; border-spacing: 4px; margin: 0 -4px; width: calc(100% + 8px); }
 .calendar th, .calendar td { padding: 0; border: 0; text-align: center; } .calendar th { padding-bottom: 2px; }
 .day { display: grid; align-content: space-between; width: 100%; height: 66px; padding: 5px 7px; border: 2px solid transparent; border-radius: 7px; text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
-.day.empty { background: var(--page); color: var(--ink-2); } button.day:hover { border-color: var(--axis); } button.day[aria-pressed=true] { border-color: var(--ink); }
+.day.empty { background: var(--page); color: var(--ink-2); } button.day[aria-pressed=true] { border-color: var(--ink); }
 .day .date { text-align: left; font-size: 11.5px; line-height: 1.2; } .day strong { font-weight: 600; line-height: 1.25; } .day .pct { font-size: 11.5px; line-height: 1.2; }
 .calendar .week { font-weight: 600; font-size: 13px; }
 @media (max-width: 560px) { .calendar { border-spacing: 2px; } .day { height: 50px; padding: 3px 4px; } .day strong, .calendar .week { font-size: 11px; } .day .pct { display: none; } }
@@ -145,7 +141,7 @@ tr.link { cursor: pointer; } tr.link:hover td { background: var(--hover); }
 .what-if input[type=range] { flex: 1 1 220px; min-width: 0; accent-color: var(--s1); } .what-if .moved { min-width: 62px; text-align: right; font-variant-numeric: tabular-nums; } .what-if + .tiles { margin-bottom: 0; }
 .search { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; width: min(280px, 100%); }
 .drop { position: relative; display: block; border: 2px dashed var(--axis); border-radius: 12px; padding: 34px 20px; text-align: center; background: var(--surface); cursor: pointer; margin-bottom: 16px; }
-.drop:hover, .drop.over, .drop:focus-within { border-color: var(--s1); } .drop strong { display: block; font-size: 16px; }
+.drop.over, .drop:focus-within { border-color: var(--s1); } .drop strong { display: block; font-size: 16px; }
 .drop input { position: absolute; inset: 0; width: 100%; opacity: 0; pointer-events: none; }
 .notice { background: var(--warn-bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
 .list { list-style: none; margin: 0; padding: 0; } .list li { overflow-wrap: anywhere; display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--grid); flex-wrap: wrap; } .list li:last-child { border: 0; }
@@ -157,3 +153,18 @@ dialog > .card-head { flex-wrap: nowrap; } dialog > .card-head > div:first-child
 @media (max-width: 560px) { dialog { width: calc(100vw - 12px); max-height: calc(100dvh - 16px); padding: 14px 12px; } dialog .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } dialog .tile { padding: 10px 12px; } dialog .tile .value { font-size: 19px; } }
 dialog::backdrop { background: rgba(0,0,0,.45); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Only a mouse hovers. After a tap, a phone would leave these on */
+@media (hover: hover) and (pointer: fine) {
+  nav button:not([aria-current]):hover, .tool:hover, .segments button:not([aria-pressed=true]):hover, .what:hover, th button:hover { color: var(--ink); }
+  .quiet:hover, button.bar-row:hover, tr.link:hover td { background: var(--hover); } tr.link:hover .link-name { text-decoration: underline; }
+  .what:hover { border-color: var(--ink-2); } button.day:not([aria-pressed=true]):hover { border-color: var(--axis); } .drop:hover { border-color: var(--s1); }
+}
+/* Under a finger it should feel like an app, not a web page: what's pressed dims instead of flashing,
+   holding doesn't select text, and pulling down doesn't load everything again */
+@media (pointer: coarse) {
+  html, body { overscroll-behavior-y: contain; } dialog, .help { overscroll-behavior: contain; }
+  html { -webkit-tap-highlight-color: transparent; } .chart svg, .column { outline: none; }
+  body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } input, .notice { user-select: text; -webkit-user-select: text; }
+  button:active { opacity: .55; } button.bar-row:active, tr.link:active td { opacity: 1; background: var(--hover); }
+}
