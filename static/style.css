@@ -47,10 +47,18 @@ main.busy { opacity: .5; }
 .segments { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 2px; }
 .segments button { border: 0; background: none; padding: 4px 10px; border-radius: 6px; color: var(--ink-2); }
 .segments button[aria-pressed=true] { background: light-dark(#257de0, #2b72c4); color: #fff; font-weight: 600; }
+/* Not on a phone on its side or where the row takes several lines: it would cover too much */
+@media (min-height: 520px) and (max-width: 560px), (min-height: 520px) and (min-width: 900px) {
+  .card, .tiles { scroll-margin-top: 60px; } :is(.card, .tiles) :is(button, select, input) { scroll-margin-top: 60px; } /* the keyboard doesn't leave them under it */
+  .pinned { position: sticky; top: 58px; z-index: 3; background: var(--page); --side: 24px; margin: -8px calc(-1 * var(--side)) 12px; padding: 8px var(--side); }
+  .pinned::after { content: ""; position: absolute; inset: 100% 0 auto; height: 10px; background: linear-gradient(var(--page), transparent); pointer-events: none; }
+}
+@media (max-width: 560px) { .pinned { --side: 14px; } }
 .others { display: contents; } .filters .more, .unusual { display: none; }
 .filters select { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 
 .hero { display: flex; flex-wrap: wrap; gap: 20px 48px; align-items: flex-end; margin-bottom: 20px; }
+.old { margin: -8px 0 16px; } .old button { padding: 0; background: none; border: 0; color: var(--s1); text-decoration: underline; text-underline-offset: 2px; }
 .total { display: flex; align-items: center; gap: 6px; }
 .hero .figure { font-size: 48px; font-weight: 600; line-height: 1.1; letter-spacing: -.02em; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -169,9 +177,14 @@ dialog > .card-head { flex-wrap: nowrap; } dialog > .card-head > div:first-child
 dialog::backdrop { background: rgba(0,0,0,.45); }
 .back { display: none; }
 @media (max-width: 560px) {
-  .filters { gap: 6px 8px; } .others { display: none; } .filters .more { display: grid; margin-right: -8px; } .filters .more.on { color: var(--s1); } .unusual { display: block; flex-basis: 100%; }
+  .filters { gap: 6px 8px; } .others { display: none; } .filters .more { display: grid; margin-right: -8px; } .filters .more.on { color: var(--s1); } .unusual { display: block; margin: -12px 0 16px; }
   .filters .segments { flex: 1; } .segments button { padding-block: 7px; } .filters .segments button { flex: 1; padding-inline: 4px; } .search { flex: 1 1 0; min-width: 0; padding-block: 9px; } .filters select { padding-block: 9px; }
   th { white-space: normal; vertical-align: bottom; }
+  .hero { gap: 5px; margin-bottom: 14px; } .old { margin: -6px 0 14px; } .hero .small div { display: inline; } .hero .small div + div::before { content: " · "; } .hero .small div:nth-child(3) { display: none; }
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-bottom: 14px; background: var(--grid); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .stat { background: var(--surface); } .stat:last-child:nth-child(3n + 1) { grid-column: span 3; } .stat:last-child:nth-child(3n + 2) { grid-column: span 2; }
+  .stat > button, .stat > div:first-child { display: block; width: 100%; height: 100%; padding: 9px 9px 10px 10px; background: none; border: 0; text-align: left; } .stat button:focus-visible { outline-offset: -3px; }
+  .stat .label { display: block; color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .stat strong { display: block; font-size: clamp(14.5px, 4.2vw, 17px); font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums; letter-spacing: -.01em; } .stat .long { font-size: clamp(11.5px, 3.4vw, 14px); line-height: 1.6; }
 
   #detail .chart-top .month, #detail .chart-top .segments { flex: 1 1 100%; } #detail .chart-top .segments { flex-wrap: nowrap; } #detail .chart-top .segments button { flex: 1 1 auto; padding-inline: 2px; font-size: 13px; white-space: nowrap; }
 
@@ -199,5 +212,5 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   html { -webkit-tap-highlight-color: transparent; } .chart svg, .column { outline: none; }
   body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; } input, .notice { user-select: text; -webkit-user-select: text; }
   html { overflow-x: hidden; } main { touch-action: pan-y pinch-zoom; } /* sideways changes section (touch.js) */
-  button:active { opacity: .55; } button.entry:active, button.bar-row:active, tr.link:active td { opacity: 1; background: var(--hover); }
+  button:active { opacity: .55; } button.entry:active, .stat button:active, button.bar-row:active, tr.link:active td { opacity: 1; background: var(--hover); }
 }

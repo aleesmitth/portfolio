@@ -75,7 +75,7 @@ async function load() {
     const same = updating && JSON.stringify(next) === JSON.stringify(state), typing = document.activeElement?.matches('.search');
     [state, viewed, updating, trouble] = [next, wanted, false, ''];
     keep();
-    if (same) working(); else render();
+    if (same) working(); else keepPlace(render);
     if (typing && !same) { const box = document.querySelector('.search'); box?.focus(); box?.setSelectionRange(search.length, search.length); }
   } catch (err) {
     if (mine !== request) return;
@@ -109,6 +109,21 @@ function openWithLast() {
 function working() {
   $('refresh').disabled = updating || refreshing;  // it spins meanwhile
   $('updating').hidden = !updating;
+}
+
+// Another period changes the height of everything, so the card being read is put back where it was. If the page
+// is too short for that, the next period tries again, unless the user has scrolled
+let reading = null;
+function keepPlace(redraw) {
+  const line = innerHeight * 0.35, cards = () => [...$('main').querySelectorAll('.card')].map((c) => ({ name: c.querySelector('h2')?.firstChild?.data, at: c.getBoundingClientRect() }));
+  if (reading?.tab !== tab() || Math.abs(reading.y - scrollY) > 1) {
+    const read = scrollY > 0 && cards().find((c) => c.name && c.at.top < line && c.at.bottom > line);
+    reading = read ? { tab: tab(), name: read.name, top: read.at.top } : null;
+  }
+  redraw();
+  const now = reading && cards().find((c) => c.name === reading.name);
+  if (now) scrollBy(0, now.at.top - (reading.top + now.at.height > line ? reading.top : 130));  // from its start if the rest would be out of sight
+  if (reading) reading.y = scrollY;
 }
 
 const remember = () => localStorage.setItem('view', JSON.stringify(filters));
@@ -172,7 +187,7 @@ function render() {
   const page = state.empty ? welcome : { overview, holdings, tickers, performance, activity, data }[tab()];
   // Cards are attached before their charts draw, because charts measure their width
   const later = [];
-  $('main').replaceChildren(...[trouble && el('div', { class: 'notice', role: 'status', text: trouble }), state.empty || ['data', 'tickers'].includes(tab()) ? null : filterRow(), ...page((fn) => later.push(fn))].filter(Boolean));
+  $('main').replaceChildren(...[trouble && el('div', { class: 'notice', role: 'status', text: trouble }), ...(state.empty || ['data', 'tickers'].includes(tab()) ? [] : filterRow()), ...page((fn) => later.push(fn))].filter(Boolean));
   later.forEach((fn) => fn());
   scrollTo(0, top);  // the page is shorter for a moment while it's drawn again
 }
@@ -202,11 +217,12 @@ const RATES = [['ccl', 'Dollar CCL'], ['mep', 'Dollar MEP']], SCOPES = [['all', 
 const rateMenu = () => dropdown('fx', 'Exchange rate', RATES);
 const brokerPick = () => segments('broker', [...(state.all_moved ? [['IEB', 'IEB portfolio'], ['Balanz', 'Closed at Balanz']] : [['IEB', 'IEB'], ['Balanz', 'Balanz']]), ['all', 'Both']]);
 // On a narrow screen only the period stays in sight. The rest is behind a button, and what isn't as usual is written below
-const filterRow = () => el('div', { class: 'filters' },
+// The period stays in sight when scrolling, except in Holdings: everything there is as of today
+const filterRow = () => [el('div', { class: `filters${tab() === 'holdings' ? '' : ' pinned'}` },
   segments('range', ['1M', '3M', '6M', 'YTD', '1Y', 'ALL'].map((r) => [r, r === 'ALL' ? 'All' : r])),
   iconButton('filters', 'More filters', { class: `tool more${unusual().length ? ' on' : ''}`, 'aria-haspopup': 'dialog', onclick: openFilters }),
-  unusual().length > 0 && el('p', { class: 'unusual muted small', text: unusual().join(' · ') }),
-  el('div', { class: 'others' }, both() && brokerPick(), dropdown('scope', 'Investments included', SCOPES), rateMenu()));
+  el('div', { class: 'others' }, both() && brokerPick(), dropdown('scope', 'Investments included', SCOPES), rateMenu())),
+  unusual().length > 0 && el('p', { class: 'unusual muted small', text: unusual().join(' · ') })];
 function unusual() {
   const { broker, scope, fx } = state.filters, name = { IEB: 'IEB only', Balanz: state.all_moved ? 'Closed at Balanz' : 'Balanz only', all: 'Both brokers' }[broker];
   return [both() && broker !== (state.all_moved ? 'IEB' : 'all') && name, scope === 'equity' && SCOPES[1][1], fx === 'mep' && RATES[1][1]].filter(Boolean);
@@ -237,15 +253,18 @@ function card(title, note, body, tableOf, about) {
     } });
     tools.append(button);
   }
+  // On a phone a long description goes behind the "?", so that the card starts with what it shows
+  const long = narrow.matches && note && (note instanceof Node || note.length > 80), lines = [long && el('p', {}, note), ...(about || [])].filter(Boolean);
   return el('section', { class: 'card' }, el('div', { class: 'card-head' },
-    el('div', {}, el('h2', {}, title, about && help(title, ...about)), note && el('p', {}, note)), tools), content);
+    el('div', {}, el('h2', {}, title, lines.length > 0 && help(title, ...lines)), note && !long && el('p', {}, note)), tools), content);
 }
 
 // A "?" that opens an explanation. The browser closes it on a click elsewhere or Escape
 let helps = 0;
-function help(about, ...lines) {
+const help = (about, ...lines) => explained(el('button', { class: 'what', type: 'button', text: '?', 'aria-label': `What “${about}” means` }), about, lines);
+function explained(button, about, lines) {
   const id = `help-${++helps}`, box = el('div', { class: 'help', id, popover: 'auto' }, el('strong', { text: about }), lines.filter(Boolean).map((t) => (t instanceof Node ? t : el('p', {}, t))));
-  const button = el('button', { class: 'what', type: 'button', text: '?', popovertarget: id, 'aria-label': `What “${about}” means` });
+  button.setAttribute('popovertarget', id);
   box.addEventListener('toggle', (e) => {
     box.watch?.abort();
     if (e.newState !== 'open') return;
@@ -296,6 +315,18 @@ function lines(columns, rows, { sort, descending, onrow, brief }) {
     columns.map((c) => el('option', { text: c.name, selected: c === by })))), turn), list);
 }
 
+// The figures at the top of a section. On a phone they go in one block, three across, so that the chart comes
+// sooner: the note and the explanation come up on tapping one
+const SHORT = { 'Dividends and interest': 'Dividends', 'Ahead of the S&P 500': 'Ahead of S&P', 'Behind the S&P 500': 'Behind S&P', 'Value of holdings': 'Value', 'What they cost': 'Cost', 'Unrealised result': 'Unrealised',
+  'Largest holding': 'Largest', 'Beta to S&P 500': 'Beta', 'Positive months': 'Months up', 'Result of closed trades': 'Closed trades', 'Average time held': 'Time held', 'Result of sales': 'From sales' };
+function figure(label, value, note, sign, about) {
+  if (!narrow.matches) return tile(label, value, note, sign, about);
+  const inside = [el('span', { class: 'label', text: SHORT[label] || label }), el('strong', { class: `${sign == null ? '' : tone(sign)}${value.length > 9 ? ' long' : ''}`, text: value })];
+  const lines = [note && note[0].toUpperCase() + note.slice(1), ...(about || [])].filter(Boolean);
+  return el('div', { class: 'stat' }, lines.length ? explained(el('button', { type: 'button' }, inside), label, lines) : el('div', {}, inside));
+}
+const figures = (...list) => el('div', { class: narrow.matches ? 'stats' : 'tiles' }, list);
+
 // columns: [{name, get, show, left}]; click a header to sort
 function table(columns, rows, { sort, descending = true, tall, onrow, brief } = {}) {
   if (brief && narrow.matches && rows.length) return lines(columns, rows, { sort, descending, onrow, brief });
@@ -323,8 +354,8 @@ const security = (key, extra) => el('span', {}, el('button', { class: 'link-name
 function overview(later) {
   const p = state.performance, sp = p.benchmarks['S&P 500'], whole = state.filters.range === 'ALL', since = shortDate(p.days[0]);
   const versus = (index) => `${money(Math.abs(p.profit - index))} ${p.profit < index ? 'behind' : 'ahead'}`;
-  const out = [heroRow(p), el('div', { class: 'tiles' },
-    tile('Profit', signed(p.profit), p.put_in ? `${signedPercent(p.profit / p.put_in)} on the ${money(p.put_in)} you ${whole ? 'put in' : 'had or added'} ${period()}` : period(), p.profit, p.put_in ? [
+  const out = [heroRow(p), oldStatement(), figures(
+    figure('Profit', signed(p.profit), p.put_in ? `${signedPercent(p.profit / p.put_in)} on the ${money(p.put_in)} you ${whole ? 'put in' : 'had or added'} ${period()}` : period(), p.profit, p.put_in ? [
       ...(whole ? [
         `You put in ${money(p.put_in)}. Today it’s worth ${money(state.total)}, so you ${p.profit < 0 ? 'lost' : 'made'} ${money(Math.abs(p.profit))}.`,
       ] : [
@@ -334,17 +365,17 @@ function overview(later) {
       ]),
       whole && 'What you put in is the money you added, minus what you took out.'] : [
       'What you made on everything held or sold in this view: price changes, dividends and interest, less costs.']),
-    tile('Return', signedPercent(p.twr), sp ? `S&P 500: ${signedPercent(sp.twr)}` : 'time-weighted', p.twr, [
+    figure('Return', signedPercent(p.twr), sp ? `S&P 500: ${signedPercent(sp.twr)}` : 'time-weighted', p.twr, [
       `How much $1 invested on ${since} and never touched would have grown. The chart below follows it day by day.`,
       'It ignores how much money you had at each moment, so it’s the one to compare with an index. The % under Profit is different because there your larger amounts count for more.']),
-    tile('Yearly return', signedPercent(p.xirr), p.xirr == null ? 'needs over a month of data' : 'on your own money (XIRR)', p.xirr),
-    sp && tile(`${p.profit < sp.kept ? 'Behind' : 'Ahead of'} the S&P 500`, signed(p.profit - sp.kept), `bought on the same days and never sold, it would have made ${signed(sp.kept)}`, p.profit - sp.kept, [
+    figure('Yearly return', signedPercent(p.xirr), p.xirr == null ? 'needs over a month of data' : 'on your own money (XIRR)', p.xirr),
+    sp && figure(`${p.profit < sp.kept ? 'Behind' : 'Ahead of'} the S&P 500`, signed(p.profit - sp.kept), `bought on the same days and never sold, it would have made ${signed(sp.kept)}`, p.profit - sp.kept, [
       'What if you had bought the S&P 500 on the same days?',
       mini('', ['It made', 'You’re'], [['Never selling', signed(sp.kept), versus(sp.kept)], ['Selling when you did', signed(sp.profit), versus(sp.profit)]]),
       p.opening > 1 && `It starts with what you already had invested on ${since}.`,
       'The index includes dividends, but no trading costs.']),
-    tile('Dividends and interest', cents(p.income), 'received'),
-    tile('Costs', cents(p.fees + p.charges), `${cents(p.fees)} trading, ${cents(p.charges)} account`))];
+    figure('Dividends and interest', cents(p.income), 'received'),
+    figure('Costs', cents(p.fees + p.charges), `${cents(p.fees)} trading, ${cents(p.charges)} account`))];
 
   const lines = [{ name: 'Your portfolio', short: 'You', color: MINE, values: p.index, width: 2.5 }];
   Object.entries(p.benchmarks).forEach(([name, b]) => lines.push({ name, short: name, color: MARKET[name], values: b.index, width: 1.5 }));
@@ -387,6 +418,13 @@ function overview(later) {
 
   out.push(el('div', { class: 'columns' }, allocation(), contribution()));
   return out;
+}
+
+// An IEB statement says up to which day it goes, so this doesn't depend on having traded. Balanz's file doesn't say it
+function oldStatement() {
+  const last = state.files.filter((f) => f.broker === 'IEB').map((f) => f.to).sort().at(-1);
+  if (!hasIEB() || !last || Date.now() - Date.parse(last) < 32 * 864e5) return null;
+  return el('p', { class: 'old muted small' }, `Your last IEB statement ends on ${shortDate(last)}, so anything newer isn’t counted. `, el('button', { text: 'Add a newer one', onclick: () => go('data') }));
 }
 
 function heroRow(p) {
@@ -478,12 +516,12 @@ function whatIf(rows) {
 function holdings() {
   const rows = state.holdings, sum = (k) => rows.reduce((t, r) => t + r[k], 0);
   const cost = sum('cost'), open = sum('unrealised');
-  return [el('div', { class: 'tiles' },
-    tile('Value of holdings', money(state.invested_value), `${mask(rows.length)} open`),
-    tile('What they cost', money(cost), 'at each purchase day’s rate'),
-    tile('Unrealised result', signed(open), cost ? signedPercent(open / cost) : '', open),
-    tile('Largest holding', rows[0] ? percent(rows[0].weight, 0) : '–', rows[0]?.name),
-    hasIEB() && state.filters.scope === 'all' && tile('Cash at IEB', money(state.cash))),
+  return [figures(
+    figure('Value of holdings', money(state.invested_value), `${mask(rows.length)} open`),
+    figure('What they cost', money(cost), 'at each purchase day’s rate'),
+    figure('Unrealised result', signed(open), cost ? signedPercent(open / cost) : '', open),
+    figure('Largest holding', rows[0] ? `${narrow.matches && rows[0].ticker ? `${rows[0].ticker} ` : ''}${percent(rows[0].weight, 0)}` : '–', rows[0]?.name),
+    hasIEB() && state.filters.scope === 'all' && figure('Cash at IEB', money(state.cash))),
   card('Open holdings', 'As they stand today, whatever the period above. Total result adds past sales and dividends of the same security. “US break-even” is the US share price at which you’d get back what you paid, purchase costs included, at today’s exchange rate and before the cost of selling. Select one to see its chart and trades.', table([
     { name: 'Security', get: (r) => r.ticker || r.name, show: (r) => security(r.key, r.name), left: true },
     { name: 'Units', get: (r) => r.qty, show: (r) => units(r.qty) },
@@ -516,12 +554,12 @@ function holdings() {
 function performance(later) {
   const p = state.performance, r = p.risk, out = [];
   if (r) {
-    out.push(el('div', { class: 'tiles' },
-      tile('Volatility', percent(r.volatility, 0), 'yearly swing of returns'),
-      tile('Sharpe ratio', ratio(r.sharpe), 'above 1 is good'),
-      tile('Largest fall', percent(r.max_drawdown), `${shortDate(r.peak)} to ${shortDate(r.trough)}`, r.max_drawdown),
-      tile('Beta to S&P 500', ratio(r.beta), 'below 1 moves less'),
-      tile('Positive months', `${mask(r.positive_months)} of ${mask(r.months)}`)));
+    out.push(figures(
+      figure('Volatility', percent(r.volatility, 0), 'yearly swing of returns'),
+      figure('Sharpe ratio', ratio(r.sharpe), 'above 1 is good'),
+      figure('Largest fall', percent(r.max_drawdown), `${shortDate(r.peak)} to ${shortDate(r.trough)}`, r.max_drawdown),
+      figure('Beta to S&P 500', ratio(r.beta), 'below 1 moves less'),
+      figure('Positive months', `${mask(r.positive_months)} of ${mask(r.months)}`)));
   }
   out.push(dailyResults(p));
   const fall = el('div', { class: 'chart' });
@@ -560,7 +598,8 @@ function dailyResults(p) {
   const months = [...new Set(p.days.map((d) => d.slice(0, 7)))];
   if (!(chosenDay in at)) chosenDay = p.days[p.days.length - 1];
   let month = chosenDay.slice(0, 7);
-  const grid = el('div'), facts = el('div', { class: 'facts' }), movers = el('div'), heading = el('h2'), result = el('p');
+  const grid = el('div'), facts = el('div', { class: 'facts' }), movers = el('div'), result = el('p');
+  const heading = document.createTextNode(''), meaning = '“Price” is what you hold, in dollars; “US share” is the same company in the US.';
   const pick = el('select', { 'aria-label': 'Month', onchange: (e) => { month = e.target.value; draw(); } }, [...months].reverse().map((m) => el('option', { value: m, text: monthName(m) })));
   const step = (n) => { month = months[months.indexOf(month) + n]; draw(); };
   const back = el('button', { class: 'quiet', text: '‹', 'aria-label': 'Previous month', onclick: () => step(-1) }), next = el('button', { class: 'quiet', text: '›', 'aria-label': 'Next month', onclick: () => step(1) });
@@ -599,8 +638,8 @@ function dailyResults(p) {
 
   async function show() {
     const mine = ++dayRequest, i = at[chosenDay];
-    heading.textContent = `What moved it on ${shortDate(chosenDay)}`;
-    result.replaceChildren(change(p.gains[i], `${signed(p.gains[i], 2)} (${signedPercent(p.returns[i], 2)})`), ' in total. “Price” is what you hold, in dollars; “US share” is the same company in the US.');
+    heading.data = `What moved it on ${shortDate(chosenDay)}`;
+    result.replaceChildren(change(p.gains[i], `${signed(p.gains[i], 2)} (${signedPercent(p.returns[i], 2)})`), ` in total.${narrow.matches ? '' : ` ${meaning}`}`);
     movers.classList.add('busy');
     try {
       const d = await api(`/api/day?${new URLSearchParams({ ...filters, day: chosenDay })}`);
@@ -625,7 +664,7 @@ function dailyResults(p) {
   return el('div', { class: 'columns wide-left' },
     card('Daily results', 'What you gained or lost each day, in dollars, not counting money you added or took out. Stronger colours are larger percentages. Select a day to see what caused it.',
       [el('div', { class: 'chart-top' }, el('div', { class: 'month' }, back, pick, next), facts), grid]),
-    el('section', { class: 'card' }, el('div', { class: 'card-head' }, el('div', {}, heading, result)), movers));
+    el('section', { class: 'card' }, el('div', { class: 'card-head' }, el('div', {}, el('h2', {}, heading, narrow.matches && help('What moved it', meaning)), result)), movers));
 }
 
 function heatmap(years) {
@@ -673,13 +712,13 @@ function activity(later) {
     const has = (type) => state.closed.some((c) => state.assets[c.asset].type === type), some = [has('Fund') && 'funds', has('Bond') && 'bonds'].filter(Boolean).join(' and ');
     const conversions = s.sales - state.closed.filter((c) => state.assets[c.asset].type === 'Fund').length > s.count;
     const aside = s.sales > s.count ? `; ${[has('Fund') && 'funds', conversions && 'same-day bond conversions'].filter(Boolean).join(' and ')} aside` : '';
-    out.push(el('div', { class: 'tiles' },
-      tile('Result of closed trades', signed(s.realised), `${mask(s.sales)} sales${some ? `, ${some} included` : ''}`, s.realised),
-      s.count > 0 && tile('Win rate', percent(s.win_rate, 0), `${mask(s.wins)} of ${mask(s.count)} made money${aside}`),
-      s.count > 0 && tile('Average win', money(s.average_win), `average loss ${money(s.average_loss)}`),
-      s.count > 0 && tile('Profit factor', s.profit_factor > 100 ? `Over ${mask(100)}` : ratio(s.profit_factor, 1), 'gained per $1 lost'),
-      s.count > 0 && tile('Average time held', days(s.held_days)),
-      s.count > 0 && tile('Best trade', named(s.best.asset), `${signed(s.best.pnl)}; worst ${named(s.worst.asset)}, ${signed(s.worst.pnl)}`)));
+    out.push(figures(
+      figure('Result of closed trades', signed(s.realised), `${mask(s.sales)} sales${some ? `, ${some} included` : ''}`, s.realised),
+      s.count > 0 && figure('Win rate', percent(s.win_rate, 0), `${mask(s.wins)} of ${mask(s.count)} made money${aside}`),
+      s.count > 0 && figure('Average win', money(s.average_win), `average loss ${money(s.average_loss)}`),
+      s.count > 0 && figure('Profit factor', s.profit_factor > 100 ? `Over ${mask(100)}` : ratio(s.profit_factor, 1), 'gained per $1 lost'),
+      s.count > 0 && figure('Average time held', days(s.held_days)),
+      s.count > 0 && figure('Best trade', named(s.best.asset), `${signed(s.best.pnl)}; worst ${named(s.worst.asset)}, ${signed(s.worst.pnl)}`)));
   }
   const income = (test) => state.income.filter((i) => test(i.label));
   const payers = {};
@@ -779,7 +818,8 @@ function dropZone() {
   return el('label', { class: 'drop' }, input, text, el('span', { class: 'muted', text: 'IEB’s “Resumen de Cuenta” in PDF, the Balanz results export, or a workbook made by ieb-converter' }));
 }
 
-const messageList = () => messages.map((m) => el('div', { class: 'notice', role: 'status', text: m.text }));
+let adding = '';  // what was shared from another app, while it's imported
+const messageList = () => [...(adding ? [{ text: adding }] : []), ...messages].map((m) => el('div', { class: 'notice', role: 'status', text: m.text }));
 
 function welcome() {
   return [...messageList(), state.message && el('div', { class: 'notice', text: state.message }),
@@ -824,6 +864,7 @@ function data() {
 async function act(work) {
   $('main').classList.add('busy');
   try { await work(); messages = messages.filter((m) => m.fresh); } catch (err) { messages = [{ text: err.message }]; go('data'); }
+  adding = '';
   await load();
   messages = [];
 }
@@ -933,7 +974,7 @@ function priceChart(d, past) {
       picked: picked ? Math.max(0, days.findIndex((x) => x >= picked)) : null,
       onpick: (i, close) => { picked = picked && Math.abs(days.findIndex((x) => x >= picked) - i) <= close ? null : days[i]; hideTip(); draw(choice); }, label: `${d.name} price with your purchases and sales` });
   };
-  return { node: el('div', {}, el('div', { class: 'chart-top' }, el('div', { class: 'month' }, pick, compare), facts), key, asked, chart, note),
+  return { node: el('div', {}, el('div', { class: 'chart-top' }, el('div', { class: 'month' }, pick, compare), facts), key, asked, chart, !narrow.matches && note), note,
     draw: () => draw(offered[0]) };
 }
 
@@ -969,16 +1010,16 @@ async function openAsset(key) {
     const d = await api(`/api/asset?${query}`);
     if (mine !== opened) return;
     const h = d.holding, s = d.summary, sales = d.operations.filter((t) => t.pnl != null), sold = sales.reduce((t, c) => t + c.pnl, 0);
-    plot.before(el('div', { class: 'tiles' }, [
-      s && tile('Total result', signed(s.result), h ? 'sales, dividends and today’s value' : 'sales and dividends', s.result),
-      h && tile('Value today', money(h.value), `${units(h.qty)} units, ${percent(h.weight)} of the portfolio`),
-      h && tile('Unrealised', signed(h.unrealised), `${signedPercent(h.unrealised_pct)} on ${money(h.cost)}`, h.unrealised),
-      h?.us && tile('US break-even', cents(h.us.breakeven), breakEvenNote(h)),
-      s?.ahead != null && tile(`${s.ahead < 0 ? 'Behind' : 'Ahead of'} the S&P 500`, signed(s.ahead), `the same money there would have made ${signed(s.index)}`, s.ahead, [
+    plot.before(figures(
+      s && figure('Total result', signed(s.result), h ? 'sales, dividends and today’s value' : 'sales and dividends', s.result),
+      h && figure('Value today', money(h.value), `${units(h.qty)} units, ${percent(h.weight)} of the portfolio`),
+      h && figure('Unrealised', signed(h.unrealised), `${signedPercent(h.unrealised_pct)} on ${money(h.cost)}`, h.unrealised),
+      h?.us && figure('US break-even', cents(h.us.breakeven), breakEvenNote(h)),
+      s?.ahead != null && figure(`${s.ahead < 0 ? 'Behind' : 'Ahead of'} the S&P 500`, signed(s.ahead), `the same money there would have made ${signed(s.index)}`, s.ahead, [
         `What if each of these purchases had gone into the S&P 500 on the same day? It would have made ${signed(s.index)}, and this made ${signed(s.result)}.`,
         'The money leaves the index on the day you sold those units, because from then on it was in something else. On Overview, the comparison with your whole portfolio never sells.']),
-      tile('Result of sales', sales.length ? signed(sold) : '–', sales.length ? `${mask(sales.length)} ${sales.length === 1 ? 'sale' : 'sales'}` : 'none yet', sold),
-      tile('Dividends', d.income ? cents(d.income) : '–')]));
+      (sales.length > 0 || !narrow.matches) && figure('Result of sales', sales.length ? signed(sold) : '–', sales.length ? `${mask(sales.length)} ${sales.length === 1 ? 'sale' : 'sales'}` : 'none yet', sold),
+      (d.income || !narrow.matches) && figure('Dividends', d.income ? cents(d.income) : '–')));
     plot.after(...[
       h && whatIf([h]),
       d.operations.length > 0 && card('Your purchases and sales', `${both() ? 'At both brokers, in' : 'In'} dollars at each day’s rate. Trades on the same day are added together. Results already include costs.${d.us ? ` “US share” is where it was when you traded, worked out from your CEDEAR price (≈), with that day’s close below; both adjusted for later splits. It last closed at ${cents(d.us.price)} on ${shortDate(d.us.day)}.` : ''}`, operationsTable(d)),
@@ -990,7 +1031,8 @@ async function openAsset(key) {
     const past = await history;
     if (mine !== opened) return;
     const chart = past.days.length > 1 && priceChart(d, past);
-    plot.replaceChildren(card('Price', `Per unit, in dollars at each day’s rate. Source: ${d.source === 'Your trades' ? 'your own trades' : d.source}.`, chart ? chart.node : el('p', { class: 'muted', text: 'No prices to draw.' })));
+    const source = `Per unit, in dollars at each day’s rate. Source: ${d.source === 'Your trades' ? 'your own trades' : d.source}.`, short = narrow.matches && chart;
+    plot.replaceChildren(card('Price', !short && source, chart ? chart.node : el('p', { class: 'muted', text: 'No prices to draw.' }), null, short && [source, chart.note]));
     if (chart) chart.draw();
   } catch (err) {
     if (mine === opened) plot.replaceChildren(el('div', { class: 'notice', text: err.message }));
@@ -1021,4 +1063,15 @@ addEventListener('drop', (e) => { e.preventDefault(); importFiles([...e.dataTran
 if (touch.matches) history.scrollRestoration = 'manual';  // each section's place is kept here
 if (history.state?.box) history.back();  // it was open when the page was loaded again
 openWithLast();
-load();
+const started = load();
+if (globalThis.tracker) addShared();
+async function addShared() {
+  const files = await globalThis.tracker.shared().catch(() => []), names = files.map((f) => f.name).join(', ');
+  if (!files.length) return;
+  adding = `Adding ${names}…`;
+  if (state) render();
+  await started;
+  if (state && !trouble) { await importFiles(files); return; }
+  adding = `${names} is kept, and will be added the next time the tracker opens.`;  // Python couldn't start
+  if (state) render(); else $('main').append(...messageList());
+}

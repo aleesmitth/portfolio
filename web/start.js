@@ -24,11 +24,17 @@ globalThis.tracker = (path, body) => new Promise((resolve) => {
   if (broken) { resolve({ error: broken }); return; }
   waiting.set(++count, resolve);
   worker.postMessage({ id: count, path, body });
+  if (path === '/api/import') globalThis.caches?.delete('shared'); // tried once: a file that breaks the page isn't tried again
 });
 navigator.storage?.persist?.(); // asks the browser not to clear the files when space runs low
 
 const VERSION = 'trial'; // build.py fills it in
 globalThis.tracker.version = VERSION; // the figures kept from one version aren't shown by another
+// Files shared from another app, kept by offline.js until they're sent to Python
+globalThis.tracker.shared = async () => {
+  const cache = await caches.open('shared');
+  return Promise.all((await cache.keys()).map(async (key) => new File([await (await cache.match(key)).blob()], decodeURIComponent(key.url.split('/').pop()))));
+};
 const offline = navigator.serviceWorker; // opens without a connection, with the last prices
 if (offline) {
   // Moves to a new version by itself, once Python has answered (and saved) everything it was asked

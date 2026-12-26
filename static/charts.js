@@ -55,7 +55,7 @@ function showTip(x, y, title, rows, chart) {
   const box = tip.getBoundingClientRect();
   let left = x + 16 + box.width > innerWidth - 8 ? x - box.width - 16 : x + 16, top = y - box.height / 2;
   if (chart) {  // above the chart, clear of the finger, or below when there's no room
-    const roof = dialog ? 8 : document.querySelector('header').getBoundingClientRect().bottom + 6, floor = dialog ? innerHeight - 8 : document.querySelector('nav').getBoundingClientRect().top - 6;
+    const under = (q) => document.querySelector(q)?.getBoundingClientRect().bottom || 0, roof = dialog ? 8 : Math.max(under('header'), under('.pinned')) + 6, floor = dialog ? innerHeight - 8 : document.querySelector('nav').getBoundingClientRect().top - 6;
     const above = chart.top - box.height - 2, below = chart.bottom + 2;
     left = x - box.width / 2;
     top = above < roof && below + box.height <= floor ? below : Math.max(roof, above);

@@ -51,12 +51,14 @@ and are never sent anywhere. Each device has its own copy, so import new files o
 On a phone, add the page to the home screen first and import your files there: browsers may
 clear the storage of a page that hasn't been opened for a while.
 
-The page moves to a new version by itself when it's opened or brought back to the front. The icon
-and the loading screen belong to the phone: it updates them days later, or on installing again.
+The page moves to a new version by itself when it's opened or brought back to the front. The icon,
+the loading screen and the Share option belong to the phone: it updates them days later, or on
+installing again.
 
 On a phone it works like an app: swipe to change section, pull down to update prices, and go back to
 close a ticker or return to Overview. It opens with the figures from last time, kept on the device,
-and updates them a few seconds later. Data has an option to start with the numbers hidden.
+and updates them a few seconds later. Data has an option to start with the numbers hidden. On Android,
+a statement can be added from any other app with its Share button, choosing Portfolio.
 
 Yahoo Finance refuses web pages, so a GitHub job (`.github/workflows/web.yml`) downloads its
 prices every half hour while the markets trade, and publishes them with the page. Each download
