@@ -16,7 +16,8 @@ out, to Yahoo Finance and data912 for prices; exchange rates come from Argentina
 
 ## How it calculates
 
-- **Dollars at each day's rate.** Every purchase, sale, dividend and cost uses the rate of its own day (CCL, or MEP if chosen).
+- **Dollars at each day's rate.** Every purchase, sale, dividend and cost uses the rate of its own day (CCL, or MEP if chosen). On some holidays the published buying and selling rates are far apart (over 10%): that day uses the one before.
+- **IEB's own dollar figures are different**, because it converts at a lower rate, close to the official one. In pesos the two match.
 - **Return** is time-weighted. **Yearly return** is XIRR, on the money while it was invested.
 - **Sales** use the oldest purchase first (FIFO).
 - **It works with IEB, Balanz or both.** With both, you can see each one or the two together.
@@ -42,8 +43,12 @@ out, to Yahoo Finance and data912 for prices; exchange rates come from Argentina
   and same-day bond conversions, which only move cash or change currency.
 - **Funds and unquoted bonds** are valued between the prices of your own trades. Corporate bonds
   and letras rarely have a public history, so while you hold one it also uses today's price.
+- **Dividends IEB hasn't moved to your cash account yet** are part of your cash. IEB lists them as one
+  more security (`DOLARUSA`), sometimes for months.
 - **Movements IEB has never shown before** still count, by what they did to your cash and units, and
   the tracker warns you to check them.
+- **Files can overlap**, and be imported in any order: each movement counts once. With several
+  accounts at IEB, each one's movements are kept apart.
 
 ## Web version
 
@@ -74,7 +79,11 @@ serve the `site` folder with any web server.
 
 ## Checking it
 
-With the tracker open, double-click `audit.bat`. It recalculates everything from the
+Data compares the tracker with everything your files print, each time: units and cash after every
+movement, the value and result of IEB's last statement, the costs of each trade, and that no row was
+left out. If something doesn't match, Overview says so at the top.
+
+For a deeper check, with the tracker open, double-click `audit.bat`. It recalculates everything from the
 imported files with separate code and compares it with the tracker, number by number. It takes
 less than a minute and needs exactly one Balanz file and at least one from IEB. PDFs are checked
 as the converter read them; the converter itself compares each PDF with the totals IEB prints

@@ -245,9 +245,9 @@ class Book:
             q, b, s, g = num(r["Cantidad"]), num(r["Precio Compra"]), num(r["PrecioVenta"]), num(r["Gastos"])
             d0, d1, ub, us = day(r["FechaCompra"]), day(r["Fecha"]), is_usd(r["Moneda Compra"]), is_usd(r["Moneda Venta"])
             t = r["Ticker"]
-            if kind_of[t] == "Fund" or ub == us == False:
-                self.own_prices[t][d0] = b
-                self.own_prices[t][d1] = s
+            for when, price, in_dollars in ((d0, b, ub), (d1, s, us)):
+                if kind_of[t] == "Fund" or not in_dollars:  # each side alone: a bond can be bought in dollars and sold in pesos
+                    self.own_prices[t][when] = price
             if moved(r) and self.view == "Balanz" or not moved(r) and self.view == "IEB":
                 continue
             # "Gastos" is one figure for both legs. A moved lot only had a purchase.
@@ -321,11 +321,11 @@ class Book:
             elif code in ("COBW", "COUW", "PAGW", "PAUW"):
                 self.deposits.append((d, net if code[0] == "C" else -net))
             elif code in ("ND", "NDMP"):
-                self.charges.append((d, None, net))
+                self.charges.append((d, None, -net if (dollars or pesos) > 0 else net))  # money in is a charge given back
             elif code == "DIV":
                 payer[m["Numero"]] = ticker(m["Especie"])
-                if net:
-                    self.charges.append((d, ticker(m["Especie"]), net))
+                if net:  # money in is the dividend itself, money out its cost
+                    (self.income if (dollars or pesos) > 0 else self.charges).append((d, ticker(m["Especie"]), net))
             elif code == "CCCD":
                 lent.append(abs(pesos))
             elif code == "CCTE":
@@ -357,8 +357,9 @@ class Book:
             else:
                 self.trades.append((d, "Sell", t, "IEB", q, net + f, f))
                 self.flows.append((d, t, 0, net))
+                here = sum(lot["qty"] for lot in mine)
+                left = q = here if 0 < q - here < 0.05 else q  # IEB rounds fund units, so the last sale can be a hundredth over
                 self.moves[t].append((d, -q))
-                left = q
                 for lot in mine:  # oldest first
                     take = min(left, lot["qty"])
                     if take <= 1e-9:
@@ -382,8 +383,11 @@ class Book:
     def cash(self, d):
         if self.view == "Balanz":
             return 0.0
-        rows = [m for m in ieb["IEB_DETALLE_DE_MOVIMIENTOS"] if day(m["Fecha Conc."] or m["Fecha Liq."]) <= d]
-        return sum(num(m["Importe en Pesos"]) for m in rows) / self.fx(d) + sum(num(m["Importe USD"]) for m in rows)
+        upto = lambda name: [m for m in ieb[name] if day(m["Fecha Conc."] or m["Fecha Liq."]) <= d]
+        rows = upto("IEB_DETALLE_DE_MOVIMIENTOS")
+        # Dollars from dividends are listed as one more security until they reach the cash account
+        waiting = sum(num(m["Cantidad"]) for m in upto("IEB_MOVIMIENTOS_POR_ESPECIE") if str(m["Especie"]).startswith("DOLARUSA"))
+        return sum(num(m["Importe en Pesos"]) for m in rows) / self.fx(d) + sum(num(m["Importe USD"]) for m in rows) + waiting
 
 
 # ── 3. Prices, following the source order the tracker states for each security ──

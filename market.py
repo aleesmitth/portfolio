@@ -26,6 +26,7 @@ MAX_AGE = timedelta(hours=6)
 FX_SERIES = {"ccl": "contadoconliqui", "mep": "bolsa"}
 BENCHMARKS = {"SPY": "S&P 500", "QQQ": "Nasdaq 100"}
 TRUST = 0.08  # largest typical gap between a source and real trades
+WIDEST = 0.1  # between the buying and selling rate of a day that can be trusted
 IMPLIED = "US price x CCL"
 BONDS = {BOND, OTHER}  # what IEB doesn't name as a share is tried as a bond
 _lock = threading.Lock()
@@ -124,9 +125,11 @@ def update(assets, since, held, force=False):
 
         jobs = {}
         for name, casa in FX_SERIES.items():
+            # On some holidays the two sides are far apart, which isn't a price: the day before's is used
             jobs[f"fx:{name}"] = (lambda c: {r["fecha"]: (r["compra"] + r["venta"]) / 2 for r in
                                   _get(f"https://api.argentinadatos.com/v1/cotizaciones/dolares/{c}")
-                                  if r["compra"] and r["venta"] and r["fecha"] >= since.isoformat()}, casa)
+                                  if r["compra"] and r["venta"] and r["fecha"] >= since.isoformat()
+                                  and abs(r["venta"] / r["compra"] - 1) < WIDEST}, casa)
         for symbol in BENCHMARKS:
             jobs[f"bench:{symbol}"] = (lambda s: _yahoo(s, since)[1], symbol)
         for key, a in assets.items():
@@ -187,6 +190,8 @@ class Series:
 
 def split_day(series, booked, factor):
     """The day the quoted price adjusts to a split, near the day the broker books it."""
+    if 0.8 < factor < 1.25:
+        return booked  # a few units per hundred, as when shares are paid as a dividend: a normal day moves as much
     i, j = bisect_left(series.days, booked - timedelta(days=12)), bisect_right(series.days, booked + timedelta(days=12))
     for k in range(max(i, 1), j):
         if abs(series.values[k] / series.values[k - 1] * factor - 1) < 0.15:
@@ -296,10 +301,10 @@ class Market:
         return out
 
     def _own_prices(self, ledger, key):
-        """Prices from the user's trades, plus the statement's on the day they belong to."""
+        """Prices from the user's trades, and the statement's closing ones on the day they belong to."""
         printed = ledger.marks.get(key, {})
         trades = {d: p for d, p in ledger.anchors.get(key, {}).items() if printed.get(d) != p}
-        return {**self.marks.get(key, {}), **trades} or {
+        return {**trades, **self.marks.get(key, {})} or {
             d: p * self.fx.at(d) for d, p in ledger.dollar_prices.get(key, {}).items()}
 
     def usd(self, amount, ccy, day):

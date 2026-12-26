@@ -10,6 +10,7 @@ import sys
 import threading
 import traceback
 import webbrowser
+from bisect import bisect_right
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -210,36 +211,90 @@ def state(query):
         "assets": names, "checks": checks(ledger, fx, everything), "problems": STORE.problems + ledger.warnings + p.warnings}
 
 
+def booked_units(ledger):
+    """{asset: [(day, units after it)]} at IEB, on the days IEB books them."""
+    held, out, order = {}, {}, {"buy": 0, "split": 1, "transfer_in": 2, "transfer_out": 3, "sell": 4}
+    for t in sorted((t for t in ledger.txns if t.broker == importers.IEB and t.kind in order), key=lambda t: (t.day, order[t.kind])):
+        now = held.get(t.asset, 0.0)
+        held[t.asset] = now * t.qty if t.kind == "split" else now + t.qty * (1 if t.kind in ("buy", "transfer_in") else -1)
+        out.setdefault(t.asset, []).append((t.day, held[t.asset]))
+    total = 0.0
+    for day, usd in sorted(ledger.apart):  # dollars from dividends, which IEB lists as one more security
+        total += usd
+        out.setdefault("DOLARUSA", []).append((day, total))
+    return out
+
+
 def checks(ledger, fx, everything):
-    """Compares the app's result with what IEB prints, and market prices with real trades."""
+    """Compares the app's result with what the brokers print, and market prices with real trades.
+    The `vital` ones say whether every number in the files made it here."""
     quotes, out = STORE.market(fx), []
     whole = STORE.portfolio(fx, importers.IEB)
+    check = lambda name, wrong, detail: out.append({"name": name, "ok": not wrong, "vital": True, "detail": "; ".join(wrong[:3]) + (
+        f"; and {len(wrong) - 3} more" if len(wrong) > 3 else "") if wrong else detail})
+    row = lambda day: max(bisect_right(whole.days, day) - 1, 0)
+    ars_on = lambda day: ledger.opening_cash[0] + sum(c[1] for c in ledger.cash if c[0] <= day)
+    usd_on = lambda day: ledger.opening_cash[1] + sum(c[2] for c in ledger.cash if c[0] <= day)
     if ledger.snapshots:
         day = max(ledger.snapshots)
-        snap = ledger.snapshots[day]
-        nearest = lambda d: min(range(len(whole.days)), key=lambda k: abs((whole.days[k] - d).days))
-        i = nearest(day)
+        snap, i = ledger.snapshots[day], row(day)
         mine = {}
         for (asset, _), units in whole.units.items():
             if units[i]:
                 mine[asset] = mine.get(asset, 0) + units[i]
-        wrong = [k for k in {*mine, *snap["units"]} if abs(mine.get(k, 0) - snap["units"].get(k, 0)) > 0.01]
-        out.append({"name": f"Units held match IEB's statement of {day:%d/%m/%Y}", "ok": not wrong,
-                    "detail": f"{len(snap['units'])} holdings" if not wrong else "Different: " + ", ".join(sorted(wrong))})
-        ars = ledger.opening_cash[0] + sum(c[1] for c in ledger.cash if c[0] <= day)
-        usd = ledger.opening_cash[1] + sum(c[2] for c in ledger.cash if c[0] <= day)
+        check(f"Units held match IEB's statement of {day:%d/%m/%Y}", [
+            f"{k}: {mine.get(k, 0):,.2f} here, {snap['units'].get(k, 0):,.2f} at IEB" for k in sorted({*mine, *snap["units"]})
+            if abs(mine.get(k, 0) - snap["units"].get(k, 0)) > 0.02], f"{len(snap['units'])} holdings")
+        ars, usd = ars_on(day), usd_on(day) + (sum(a[1] for a in ledger.apart if a[0] <= day) if snap.get("apart") else 0.0)
         # IEB states dollar cash in pesos, at the rate its own totals imply
         usd_in_pesos = usd * snap["total"] / snap["usd"] if snap["usd"] else 0.0
         cash = ars + usd_in_pesos
-        out.append({"name": "Cash matches IEB", "ok": abs(cash - snap["cash"]) < max(1, abs(usd_in_pesos) * 0.001),
-                    "detail": f"ARS {cash:,.2f} here, ARS {snap['cash']:,.2f} at IEB"})
+        both = f"ARS {cash:,.2f} here, ARS {snap['cash']:,.2f} at IEB"
+        check("Cash matches IEB", [] if abs(cash - snap["cash"]) < max(1, abs(usd_in_pesos) * 0.001) else [both], both)
         # A statement printed before the close has the previous day's prices
         priced = max((d for marks in quotes.marks.values() for d in marks if d <= day), default=day)
-        j = nearest(priced)
-        value = sum(v[j] for v in whole.values.values()) * quotes.fx.at(whole.days[j]) + cash
-        off = value / snap["total"] - 1 if snap["total"] else 0
-        out.append({"name": "Portfolio value matches IEB", "ok": abs(off) < 0.02,
-                    "detail": f"ARS {value:,.0f} here, ARS {snap['total']:,.0f} at IEB, prices of {priced:%d/%m/%Y}"})
+        ccy = {k: ledger.assets[k]["ccy"] for k in mine}
+        value = sum(q * quotes.price_usd(k, ccy[k], priced) for k, q in mine.items()) * quotes.fx.at(priced) + cash
+        both = f"ARS {value:,.0f} here, ARS {snap['total']:,.0f} at IEB, prices of {priced:%d/%m/%Y}"
+        if snap["usd"]:
+            both += (f". In dollars IEB prints US${snap['usd']:,.0f}, at its own rate of {snap['total'] / snap['usd']:,.0f} pesos. "
+                     f"At the {fx.upper()} of that day, {quotes.fx.at(day):,.0f}, it's US${value / quotes.fx.at(day):,.0f}")
+        check("Portfolio value matches IEB", [] if abs(value - snap["total"]) <= abs(snap["total"]) * 0.002 + 1 else [both], both)
+        if ledger.result and ledger.result["day"] == day and snap["usd"]:
+            r, rate = ledger.result, snap["total"] / snap["usd"]
+            result, left_out = value / rate - r["invested"], sum(m[2] for m in r["missing"])
+            both = f"US${result:,.2f} here, US${r['result']:,.2f} at IEB, both at IEB's own exchange rate" + "".join(
+                f". IEB's total leaves out a {'withdrawal' if usd < 0 else 'deposit'} of US${abs(usd):,.2f} on {when:%d/%m/%Y} ({ref}) that is in its own list of movements"
+                for ref, when, usd in r["missing"])
+            check("Result matches IEB", [] if abs(result + left_out - r["result"]) <= abs(snap["usd"]) * 0.002 + 1 else [both], both)
+    if ledger.pdfs:
+        check("Every statement adds up to the totals IEB prints in it", [
+            f"{name}: {', '.join(dict.fromkeys(doubts))}, see “Worth reviewing”" for name, doubts in ledger.pdfs.items() if doubts], f"{len(ledger.pdfs)} statement{'s' * (len(ledger.pdfs) > 1)}")
+    if ledger.balances:
+        check("Cash matches IEB on every day of its statements", [
+            f"{d:%d/%m/%Y}: {name} {x:,.2f} here, {y:,.2f} at IEB" for d, *printed in ledger.balances
+            for name, x, y in (("ARS", ars_on(d), printed[0]), ("US$", usd_on(d), printed[1])) if abs(x - y) > 0.05],
+              f"{len(ledger.balances)} daily balances, in pesos and in dollars")
+    if ledger.cash:
+        check("Every peso and dollar that moved at IEB is explained", [
+            f"{'US$' if ccy == 'USD' else ccy} {abs(v):,.2f} {'came in' if v > 0 else 'went out'} for a reason this app doesn't know" for ccy, v in ledger.unexplained.items()],
+              f"{len(ledger.cash)} movements")
+        bought = sum(t.broker == importers.IEB and t.ref[:4] in ("CPRA", "VTAS") for t in ledger.txns)
+        if bought:
+            check("Every purchase and sale has its costs", [f"{len(ledger.no_costs)} without costs in the statement: {', '.join(ledger.no_costs[:3])}"] if ledger.no_costs else [], f"{bought} purchases and sales")
+    printed = {**{(k, d): q for d, s in ledger.snapshots.items() for k, q in s["units"].items()}, **ledger.units_after}
+    if printed:
+        units, wrong = booked_units(ledger), []
+        for (k, d), theirs in sorted(printed.items(), key=lambda x: (x[0][1], x[0][0])):
+            now = next((q for when, q in reversed(units.get(k, [])) if when <= d), 0.0)
+            if abs(now - theirs) > (0.05 if ledger.assets.get(k, {}).get("type") == importers.FUND else 0.01):  # IEB rounds fund units
+                wrong.append(f"{k} on {d:%d/%m/%Y}: {now:,.2f} here, {theirs:,.2f} at IEB")
+        check("Units match IEB after every purchase and sale", wrong, f"{len(printed)} balances of units")
+    if ledger.read:
+        n = ledger.read
+        check("Every row in Balanz's file was counted", [f"{n['left out']} left out: see “Worth reviewing”"] if n["left out"] else [], ", ".join(
+            f"{n[k]} {text}" for k, text in (("sold", "sales"), ("moved out", "moved out"), ("still open", "still open"), ("paid", "dividends and interest"),
+                                             ("empty", "without amounts"), ("repeated", "repeated in another file")) if n[k]))
     linked = [t for t in ledger.txns if t.kind == "transfer_in"]
     if linked:
         done = {id(a) for a in everything._transfers.values() if not isinstance(a, list)}

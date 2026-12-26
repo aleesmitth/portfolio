@@ -568,7 +568,7 @@ function reorder(list, box, done) {
 // ── Overview ────────────────────────────────────────────────────────────────
 function overview(later) {
   const p = state.performance, since = shortDate(p.days[0]);
-  const out = [heroRow(p), oldStatement(), myFigures()];
+  const out = [mismatch(), heroRow(p), oldStatement(), myFigures()];
   const lines = [{ name: 'Your portfolio', short: 'You', color: MINE, values: p.index, width: 2.5 }];
   Object.entries(p.benchmarks).forEach(([name, b]) => lines.push({ name, short: name, color: MARKET[name], values: b.index, width: 1.5 }));
   const growth = el('div', { class: 'chart' });
@@ -613,6 +613,12 @@ function overview(later) {
 }
 
 // An IEB statement says up to which day it goes, so this doesn't depend on having traded. Balanz's file doesn't say it
+// A figure that isn't what the broker printed matters more than anything else on the page
+function mismatch() {
+  const wrong = state.checks.filter((c) => c.vital && !c.ok).length;
+  return wrong > 0 && el('div', { class: 'notice', role: 'status' }, 'Something here doesn’t match your broker’s file, so don’t rely on these figures yet. ', el('button', { text: 'See what doesn’t match', onclick: () => go('data') }));
+}
+
 function oldStatement() {
   const last = state.files.filter((f) => f.broker === 'IEB').map((f) => f.to).sort().at(-1);
   if (!hasIEB() || !last || Date.now() - Date.parse(last) < 32 * 864e5) return null;
@@ -1013,7 +1019,7 @@ document.addEventListener('visibilitychange', () => {
 function data() {
   return [...messageList(), dropZone(), fileList(), touch.matches && privacy(),
     state.problems.length > 0 && card('Worth reviewing', null, el('ul', { class: 'list' }, state.problems.map((p) => el('li', { text: maskText(p) })))),
-    card('Checks', 'The tracker’s own result compared with your statements and trades.', el('ul', { class: 'list' }, state.checks.map((c) => el('li', {},
+    card('Checks', 'What the tracker worked out, compared with everything your brokers’ files print.', el('ul', { class: 'list' }, state.checks.map((c) => el('li', {},
       el('span', {}, el('strong', { class: c.ok ? 'up' : 'down', text: c.ok ? '✓ ' : '✗ ' }), c.name), el('span', { class: 'muted', text: maskText(c.detail) }))))),
     card('How it’s calculated', null, el('ul', { class: 'list' }, [
       'Everything is in dollars. Each purchase, sale, dividend and cost is converted at the rate of the day it happened, and each day’s value at that day’s rate.',

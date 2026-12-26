@@ -58,7 +58,7 @@ main.busy { opacity: .5; }
 .filters select { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
 
 .hero { display: flex; flex-wrap: wrap; gap: 20px 48px; align-items: flex-end; margin-bottom: 20px; }
-.old { margin: -8px 0 16px; } .old button { padding: 0; background: none; border: 0; color: var(--s1); text-decoration: underline; text-underline-offset: 2px; }
+.old { margin: -8px 0 16px; } .old button, .notice button { padding: 0; background: none; border: 0; color: var(--s1); text-decoration: underline; text-underline-offset: 2px; }
 .total { display: flex; align-items: center; gap: 6px; }
 .hero .figure { font-size: 48px; font-weight: 600; line-height: 1.1; letter-spacing: -.02em; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }

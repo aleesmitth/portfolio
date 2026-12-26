@@ -230,6 +230,181 @@ class Ieb(Case):
         self.assertAlmostEqual(profit["IEB"] + profit["Balanz"], profit["all"])
 
 
+D1, D2, D3 = "2026-03-02", "2026-03-04", "2026-03-10"
+RATES = {"2026-01-01": 1000}
+
+
+def move(day, code, number, name=None, qty=None, price=None, ars=None, usd=None, abroad=None):
+    return [day, day, code, number, name, qty, price, ars, usd, abroad]
+
+
+def unit(name, day, code, number, qty, left):
+    return [name, day, day, code, number, None, qty, None, left]
+
+
+class Faithful(Case):
+    """Whatever the brokers print ends up here as they print it, or the tracker says so."""
+    BUY = move(D1, "CPRA", 1, "MSFT CEDEAR", 10, 1000, -10000)
+
+    def ieb(self, *moves, prices=None, **rows):
+        return self.portfolio([self.ieb_file("2025-01-02", D3, moves=list(moves), **rows)], RATES, prices or {"MSFT": {D1: 1000}})
+
+    def told(self, p):
+        self.assertTrue(p.ledger.warnings + p.warnings)
+
+    def usd(self, rows):
+        return sorted(round(r["usd"], 2) for r in rows)
+
+    # IEB
+    def test_dividends_paid_in_cash_are_income(self):
+        for paid in ({"ars": 50000}, {"usd": 50}):
+            with self.subTest(paid):
+                p = self.ieb(self.BUY, move(D2, "DIV", 2, "MSFT CEDEAR", **paid))
+                self.assertEqual((self.usd(p.income), p.charges), ([50], []))
+
+    def test_dividends_waiting_outside_the_cash_account_are_counted(self):
+        p = self.ieb(self.BUY, move(D1, "COBW", 3, ars=20000), move(D2, "DIV", 2, "MSFT CEDEAR"),
+                     units=[unit("DOLARUSA DOLARES USA ESP 7000", D2, "DIV", 2, 20, 20)], prices={"MSFT": {D1: 1000, D3: 1000}})
+        self.assertAlmostEqual(p.cash_usd(p.as_of), 10 + 20)
+
+    def test_a_charge_given_back_lowers_the_charges(self):
+        p = self.ieb(self.BUY, move(D2, "NDMP", 2, ars=-6000), move(D3, "NDMP", 3, ars=3000))
+        self.assertAlmostEqual(p.performance()["charges"], 3)
+
+    def test_dollars_abroad_are_dollars(self):
+        p = self.ieb(move(D1, "COUW", 1, abroad=100), move(D2, "CPRA", 2, "MSFT CEDEAR", 10, 6, abroad=-60))
+        self.assertEqual((self.usd(p.deposits), self.usd(p.trades)), ([100], [60]))
+        self.assertAlmostEqual(p.cash_usd(p.as_of), 40)
+
+    def test_a_cancelled_purchase_is_undone(self):
+        p = self.ieb(self.BUY, move(D2, "CPRA", 2, "MSFT CEDEAR", -10, 1000, 10000))
+        self.assertEqual(sum(lot["qty"] for lot in p.lots), 0)
+        self.told(p)
+
+    def test_a_trade_without_units_is_reported(self):
+        p = self.ieb(self.BUY, move(D2, "CPRA", 2, "MSFT CEDEAR", ars=-500))
+        self.assertEqual(len(p.trades), 1)
+        self.told(p)
+
+    def test_a_transfer_whose_amount_does_not_add_up_is_reported(self):
+        for printed, fine in ((15000, True), (150, True), (51000, False)):  # 10 units at 1,500, or per 100
+            with self.subTest(printed):
+                p = self.ieb(deposits=[[D1, "DETR", 7, None, "MSFT CEDEAR", 10, 1500, 1000, printed, 15]], units=[unit("MSFT CEDEAR", D1, "DETR", 7, 10, 10)])
+                self.assertEqual(any("units times its price" in w for w in p.ledger.warnings), not fine)
+
+    def test_each_caucion_gets_its_own_interest(self):
+        """Two in pesos that overlap, the last one returned first, and one in dollars."""
+        p = self.ieb(self.BUY, *(move(D1, "CCCD", n, "VARIAS", ars=v) for n, v in ((10, -100000), (20, -50000))), move(D1, "CCCD", 30, "VARIAS", usd=-500),
+                     move(D3, "CCTE", 11, "VARIAS", ars=105000), move(D2, "CCTE", 21, "VARIAS", ars=51000), move(D2, "CCTE", 31, "VARIAS", usd=502))
+        self.assertEqual(sorted((str(i["day"]), round(i["usd"], 2)) for i in p.income), [(D2, 1), (D2, 2), (D3, 5)])
+
+    def test_costs_go_to_the_right_trade_in_its_currency(self):
+        p = self.ieb(move("2025-03-03", "CPRA", 1, "MSFT CEDEAR", 10, 1010, -10100), move(D1, "CPRA", 1, "MSFT CEDEAR", 10, 2020, -20200),
+                     move(D2, "CPRA", 5, "MSFT CEDEAR", 10, None, None, -100.6),
+                     fees=[["2025-03-03", "CPRA", 1, "MSFT", 50, 10000], [D1, "CPRA", 1, "MSFT", 50, 20000], [D2, "CPRA", 5, "MSFT", 0.5, 100]])
+        self.assertEqual(sorted(round(t["fee"], 2) for t in p.trades), [0.1, 0.2, 0.6])
+
+    def test_two_accounts_can_repeat_a_voucher_number(self):
+        files = [self.ieb_file(D1, D3, name=f"{n}.xlsx", moves=[move(D1, "CPRA", 1, "MSFT CEDEAR", n, 1000, -1000 * n)]) for n in (10, 5)]
+        for (path, name), account in zip(files, ("111", "222")):
+            wb = openpyxl.load_workbook(path)
+            for ws in wb:
+                for i, cell in enumerate(["Comitente"] + [account] * (ws.max_row - 1), 1):
+                    ws.cell(i, ws.max_column + (i == 1), cell)
+            wb.save(path)
+        self.assertEqual(len(self.portfolio(files, RATES, {"MSFT": {D1: 1000}}).trades), 2)
+
+    def test_a_reverse_split_keeps_the_cost(self):
+        p = self.ieb(self.BUY, units=[unit("MSFT CEDEAR", D2, "DIV", 8, -8, 2)], prices={"MSFT": {D1: 1000, D2: 5000}})
+        self.assertAlmostEqual(sum(lot["qty"] for lot in p.lots), 2)
+        self.assertAlmostEqual(sum(lot["cost"] for lot in p.lots), 10)
+
+    def test_fund_prices_per_unit_or_per_thousand(self):
+        for printed in (5000, 5000000):
+            with self.subTest(printed):
+                p = self.ieb(move(D1, "LSFW", 1, "Fondo Uno Clase A", 10, 5000, -50000),
+                             positions=[[D3, "FONDOS COMUNES DE INVERSION", "Fondo Uno Clase A", 10, printed, 50000, None]])
+                self.assertAlmostEqual(p.holdings()[0]["price"], 5)
+
+    def test_a_fund_sold_with_a_hundredth_too_many_units_leaves_nothing_behind(self):
+        p = self.ieb(move(D1, "LSFW", 1, "Fondo Uno Clase A", 10.77, 1000, -10770), move(D2, "LRFW", 2, "Fondo Uno Clase A", 10.78, 1000, 10780))
+        self.assertEqual((sum(lot["qty"] for lot in p.lots), p.warnings), (0, []))
+        self.assertAlmostEqual(p.closed_trades()[0]["proceeds"], 10.78)  # all the cash that came in
+
+    def test_a_holding_moved_in_two_parts_keeps_what_was_paid(self):
+        there = self.balanz_file(balanz(10, "2026-01-05", D1, 1000, 1500, out="Transferencia Externa / 9"),
+                                 balanz(5, "2026-01-06", D2, 1000, 1500, out="Transferencia Externa / 10"))
+        here = self.ieb_file("2026-02-01", D3, deposits=[[D1, "DETR", 7, None, "MSFT CEDEAR", 10, 1500, 1000, 15000, 15], [D2, "DETR", 8, None, "MSFT CEDEAR", 5, 1500, 1000, 7500, 7.5]],
+                             units=[unit("MSFT CEDEAR", D1, "DETR", 7, 10, 10), unit("MSFT CEDEAR", D2, "DETR", 8, 5, 15)])
+        p = self.portfolio([there, here], RATES, {"MSFT": {D1: 1000}})
+        self.assertAlmostEqual(sum(lot["cost"] for lot in p.lots), 15)
+        self.assertEqual(p.warnings, [])
+
+    # Balanz
+    ROW = balanz(10, "2026-01-05", "2026-02-05", 1000, 1100)
+
+    def balanz(self, *books):
+        """Exports given as (header, rows) or (header, rows, open lots)."""
+        files = [self.book(f"{i}.xlsx", {"resultados_por_realizado": [head, *rows], **({"resultados_por_lotes_finales": [BALANZ_HEADER, *still[0]]} if still else {})})
+                 for i, (head, rows, *still) in enumerate(books)]
+        return self.portfolio(files, RATES, {"MSFT": {D1: 1000}})
+
+    def test_overlapping_exports_count_once_however_they_are_written(self):
+        dates = list(self.ROW)
+        dates[2], dates[3] = datetime(2026, 2, 5), datetime(2026, 1, 5)
+        for name, other in (("another order", (BALANZ_HEADER[::-1], [self.ROW[::-1]])), ("one more column", (BALANZ_HEADER + ["New"], [self.ROW + [None]])),
+                            ("real dates", (BALANZ_HEADER, [dates]))):
+            with self.subTest(name):
+                self.assertEqual([(c["qty"], round(c["pnl"], 2)) for c in self.balanz((BALANZ_HEADER, [self.ROW]), other).closed_trades()], [(10, 1)])
+
+    def test_what_was_open_in_an_old_export_and_sold_later_is_one_purchase(self):
+        other = balanz(1, "2026-01-02", "2026-01-10", 1000, 1000, ticker="KO")
+        p = self.balanz((BALANZ_HEADER, [other], [balanz(10, "2026-01-05", None, 1000, None)]),
+                        (BALANZ_HEADER, [other, balanz(6, "2026-01-05", "2026-02-05", 1000, 1100)], [balanz(4, "2026-01-05", None, 1000, None)]))
+        self.assertEqual(sum(lot["qty"] for lot in p.lots), 4)
+        self.assertEqual(sum(t["qty"] for t in p.trades if t["asset"] == "MSFT" and t["side"] == "Buy"), 10)
+
+    def test_rows_that_cannot_be_read_are_reported(self):
+        for column, value in ((3, "05-Jan-2026"), (0, -10), (5, "Euros")):
+            with self.subTest(value):
+                bad = list(self.ROW)
+                bad[column] = value
+                self.told(self.balanz((BALANZ_HEADER, [self.ROW, bad])))
+
+    def test_dates_as_numbers_and_other_names_for_the_dollar(self):
+        row = list(self.ROW)
+        row[3], row[5], row[9] = 46027, "U$S", 1
+        trade = self.balanz((BALANZ_HEADER, [row])).closed_trades()[0]
+        self.assertEqual((trade["bought"], round(trade["cost"], 2)), (date(2026, 1, 5), 10))
+
+    # Rates and checks
+    def test_a_day_with_an_impossible_rate_uses_the_one_before(self):
+        rates = [{"fecha": "2026-03-02", "compra": 1000, "venta": 1010}, {"fecha": "2026-03-03", "compra": 800, "venta": 1200}]
+        with mock.patch.object(market, "CACHE", self.folder / "m.json"), mock.patch.object(market, "_get", return_value=rates), \
+             mock.patch.object(market, "_yahoo", return_value=({}, {}, {})):
+            market.update({}, date(2026, 3, 1), held=set())
+            self.assertEqual(market.read_cache()["raw"]["fx:mep"], {"2026-03-02": 1005})
+
+    def checked(self, **rows):
+        app.STORE.ledger, app.STORE.markets, app.STORE.portfolios = importers.load([self.ieb_file(D1, D3, **rows)]), {}, {}
+        self.addCleanup(app.STORE.__init__)
+        with mock.patch.object(market, "read_cache", return_value={"raw": {"fx:ccl": RATES, "ba:MSFT": {D1: 1000}}}):
+            return {c["name"].split(" of ")[0]: c for c in app.checks(app.STORE.ledger, "ccl", Portfolio(app.STORE.ledger, app.STORE.market("ccl")))}
+
+    def test_checks_notice_what_does_not_match(self):
+        good = {"moves": [move(D1, "COBW", 9, ars=30000), move(D1, "CPRA", 1, "MSFT CEDEAR", 10, 1000, -10100)],
+                "units": [unit("MSFT CEDEAR", D1, "CPRA", 1, 10, 10)], "fees": [[D1, "CPRA", 1, "MSFT", 100, 10000]],
+                "positions": [[D3, "CASH", "PESOS", 19900, 1, 19900, 19.9], [D3, None, "MSFT CEDEAR", 10, 1000, 10000, 10]]}
+        self.assertEqual([n for n, c in self.checked(**good).items() if not c["ok"]], [])
+        for name, change in {"Units held match IEB's statement": {"positions": [good["positions"][0], [D3, None, "MSFT CEDEAR", 11, 1000, 11000, 11]]},
+                             "Cash matches IEB": {"positions": [[D3, "CASH", "PESOS", 15000, 1, 15000, 15], good["positions"][1]]},
+                             "Units match IEB after every purchase and sale": {"units": [unit("MSFT CEDEAR", D1, "CPRA", 1, 10, 12)]},
+                             "Every purchase and sale has its costs": {"fees": []}}.items():
+            with self.subTest(name):
+                found = self.checked(**{**good, **change})[name]
+                self.assertEqual((found["ok"], found["vital"]), (False, True), found)
+
+
 class Tickers(Case):
     def test_operations_cover_both_brokers_and_units_left(self):
         moved = balanz(10, "2026-01-05", "2026-02-05", 1000, 1500, out="Transferencia Externa / 9")

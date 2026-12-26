@@ -7,6 +7,7 @@ that day's rate. Nothing is converted at today's rate except today's value.
 
 from bisect import bisect_left
 from collections import defaultdict
+from dataclasses import replace
 from datetime import date, timedelta
 from math import sqrt
 from statistics import mean, stdev
@@ -148,8 +149,11 @@ class Portfolio:
             if arrival.kind != "transfer_in" or arrival.broker != IEB:
                 continue
             near = [t for t in out[arrival.asset] if abs((t.day - arrival.day).days) <= 10 and id(t) not in pairs]
-            if near and abs(sum(t.qty for t in near) - arrival.qty) < 0.01:
-                pairs.update({id(t): arrival for t in near})
+            # All of them, or those of one transfer or one day when it was moved in parts
+            parts = [near] + [[t for t in near if by(t) == x] for by in (lambda t: t.ref, lambda t: t.day) for x in dict.fromkeys(map(by, near))]
+            whole = next((p for p in parts if p and abs(sum(t.qty for t in p) - arrival.qty) < 0.01), None)
+            if whole:
+                pairs.update({id(t): arrival for t in whole})
             elif near:
                 self.warnings.append(f"{arrival.asset}: {sum(t.qty for t in near):,.0f} units left Balanz but {arrival.qty:,.0f} "
                                      "reached IEB, so the original cost couldn't be carried over.")
@@ -164,7 +168,12 @@ class Portfolio:
         return arrival.day if arrival else t.day
 
     def _sell(self, book, lot, t, proceeds, fee, note):
-        left = t.qty
+        left, here = t.qty, sum(x["qty"] for x in book)
+        if 0 < left - here < 0.05 and here and proceeds * (left - here) / left < 1:
+            # IEB rounds fund units: the last hundredth sold may never have been listed as bought
+            self.steps[(t.asset, t.broker)].append((t.day, left - here, 1))
+            t = replace(t, qty=here)
+            left = here
         for current in ([lot] if lot in book else list(book)):
             if left <= DUST:
                 break
@@ -175,9 +184,8 @@ class Portfolio:
                 book.remove(current)
         if left > max(DUST, t.qty * 1e-6):
             part = proceeds * left / t.qty
-            if part > 1:  # below a dollar it's the broker's rounding of fund units
-                self.warnings.append(f"{t.asset}: {left:,.2f} units sold on {t.day:%d/%m/%Y} have no recorded purchase; "
-                                     "counted with no gain or loss.")
+            self.warnings.append(f"{t.asset}: {left:,.2f} units sold on {t.day:%d/%m/%Y} have no recorded purchase; "
+                                 "counted with no gain or loss.")
             self._flow(t.day, (t.asset, t.broker), part, 0, 0)
             self.steps[(t.asset, t.broker)].append((t.day, left, 1))
 
@@ -204,7 +212,7 @@ class Portfolio:
         """self.days and, per (asset, broker), the value in dollars on each weekday."""
         starts = [d for steps in self.steps.values() for d, *_ in steps]
         # Up to the last day with prices, not the date the statement was printed
-        latest = [t.day for t in self.ledger.txns] + ([self.market.last_day] if self.market.last_day else [])
+        latest = [t.day for t in self.ledger.txns] + [c[0] for c in self.ledger.cash] + ([self.market.last_day] if self.market.last_day else [])
         self.as_of = min(max(latest), date.today()) if latest else date.today()
         self.days = []
         day = min(starts, default=self.as_of)
@@ -235,6 +243,7 @@ class Portfolio:
             return 0.0
         ars = self.ledger.opening_cash[0] + sum(c[1] for c in self.ledger.cash if c[0] <= day)
         usd = self.ledger.opening_cash[1] + sum(c[2] for c in self.ledger.cash if c[0] <= day)
+        usd += sum(a[1] for a in self.ledger.apart if a[0] <= day)
         return self.market.usd(ars, "ARS", day) + usd
 
     def _index(self, day):
