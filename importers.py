@@ -254,10 +254,12 @@ def _balanz_row(ledger, r, lot):
         if amount:
             ledger.txns.append(Txn(day, BALANZ, "income", asset, amount=amount, ccy=sell_ccy, ref=sell_op,
                                    label=label if asset else "Caución interest"))
-            # On dividends Balanz fills Gastos with the peso value of the dividend
-            # itself, not with a cost (checked against its monthly statement).
-            if gastos and column == "Intereses":
-                ledger.txns.append(Txn(day, BALANZ, "charge", asset, amount=gastos, ref=sell_op, label="Caución costs"))
+            # On some dividends Gastos is about as much as the dividend itself, far above
+            # Balanz's published fee. It's counted anyway: the file is what's followed.
+            if gastos:
+                ledger.txns.append(Txn(day, BALANZ, "charge", asset, amount=gastos, ref=sell_op,
+                                       label="Caución costs" if column == "Intereses" else "Dividend fee"))
+                gastos = 0.0  # one figure for the whole row
     if _num(r.get("MTMFuturos")):
         ledger.warnings.append(f"Balanz: futures result on {day:%d/%m/%Y} is not supported and was left out.")
     if qty <= 0 or not bought:

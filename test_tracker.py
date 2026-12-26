@@ -79,12 +79,13 @@ class Balanz(Case):
         self.assertAlmostEqual(trade["proceeds"], 7.5)  # 15,000 pesos at 2,000
         self.assertAlmostEqual(p.performance()["profit"], -2.5)  # a gain in pesos, a loss in dollars
 
-    def test_dividend_gastos_is_not_a_cost_and_overlaps_count_once(self):
+    def test_dividend_gastos_is_a_cost_and_overlaps_count_once(self):
         rows = [balanz(10, "2026-01-05", "2026-02-05", 1000, 1000),
-                balanz(0, None, "2026-01-20", None, None, gastos=75713, dividend=1000)]
+                balanz(0, None, "2026-01-20", None, None, gastos=400, dividend=1000)]
         files = [self.balanz_file(*rows), self.balanz_file(*rows, name="again.xlsx")]
         p = self.portfolio(files, {"2026-01-05": 1000})
-        self.assertAlmostEqual(p.performance()["profit"], 1)
+        self.assertAlmostEqual(p.performance()["profit"], 1 - 0.4)
+        self.assertEqual([(c["label"], c["asset"], round(c["usd"], 2)) for c in p.charges], [("Dividend fee", "MSFT", 0.4)])
         self.assertEqual(len(p.closed_trades()), 1)
 
     def test_equal_fills_in_one_file_are_kept(self):
@@ -212,7 +213,7 @@ class Ieb(Case):
     def test_ieb_view_has_the_balanz_buy_price_but_not_balanz_sales(self):
         moved = balanz(10, "2026-01-05", "2026-02-05", 1000, 1500, out="Transferencia Externa / 9")
         sold = balanz(30, "2026-01-05", "2026-01-30", 1000, 1100)
-        dividend = balanz(0, None, "2026-01-20", None, None, dividend=4)  # 40 units held, 10 of them moved later
+        dividend = balanz(0, None, "2026-01-20", None, None, gastos=2, dividend=4)  # 40 units held, 10 of them moved later
         ieb = self.ieb_file("2026-02-01", "2026-03-10", deposits=[
             ["2026-02-05", "DETR", 7, None, "MSFT CEDEAR MICROSOFT", 10, 1500, 1000, 15000, 15]],
             units=[["MSFT CEDEAR MICROSOFT", "2026-02-05", "2026-02-05", "DETR", 7, None, 10, 1500, 10]])
@@ -222,10 +223,10 @@ class Ieb(Case):
         view = {b: self.portfolio(files, rates, prices, broker=b) for b in ("IEB", "Balanz", "all")}
         held = view["IEB"].holdings()[0]
         self.assertAlmostEqual(held["cost"], 10)  # 10,000 pesos at the purchase day's 1,000, not the transfer day's 2,000
-        self.assertAlmostEqual(held["income"], 0.001)
+        self.assertAlmostEqual(held["income"], 0.001 - 0.0005)  # its cost is split the same way
         self.assertEqual(view["IEB"].closed_trades(), [])
         self.assertEqual(view["Balanz"].holdings(), [])
-        self.assertAlmostEqual(view["Balanz"].performance()["profit"], 3 + 0.003)
+        self.assertAlmostEqual(view["Balanz"].performance()["profit"], 3 + 0.003 - 0.0015)
         profit = {b: p.performance()["profit"] for b, p in view.items()}
         self.assertAlmostEqual(profit["IEB"] + profit["Balanz"], profit["all"])
 

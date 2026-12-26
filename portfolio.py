@@ -53,8 +53,8 @@ class Portfolio:
             moved = 1.0
         elif txn.lot is not None and txn.lot in self._moved_lots:
             moved = 1.0
-        elif txn.kind == "income" and txn.asset:
-            # A Balanz dividend is split by the units that later moved and those sold there
+        elif txn.kind in ("income", "charge") and txn.asset:
+            # A Balanz dividend, and its cost, is split by the units that later moved and those sold there
             held = moving = 0.0
             for lot, (asset, qty, bought, left) in self._balanz_lots.items():
                 if asset == txn.asset and bought <= txn.day <= left:

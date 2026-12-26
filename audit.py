@@ -276,6 +276,8 @@ class Book:
                 part = {"IEB": later, "Balanz": 1 - later, "all": 1}[self.view]
                 if part:
                     self.income.append((d, r["Ticker"], num(r["Dividendos"]) * part))
+                    if num(r["Gastos"]):
+                        self.charges.append((d, r["Ticker"], num(r["Gastos"]) / self.fx(d) * part))
             if num(r["Intereses"]) and self.view != "IEB":
                 self.income.append((d, None, num(r["Intereses"]) / self.fx(d)))
                 self.charges.append((d, None, num(r["Gastos"]) / self.fx(d)))
@@ -818,8 +820,8 @@ def charged_by_broker(book, inside):
             trades[broker, "Shares" if kind_of[t] in ("CEDEAR", "Argentine stock") else kind_of[t]].append((u, f))
     for r in balanz:
         d = day(r["Fecha"])
-        if num(r["Intereses"]) and num(r["Gastos"]) and inside(d):
-            other["Balanz", "Caución costs"] += num(r["Gastos"]) / book.fx(d)
+        if num(r["Gastos"]) and inside(d) and (num(r["Intereses"]) or num(r["Dividendos"])):
+            other["Balanz", "Caución costs" if num(r["Intereses"]) else "Dividend fee"] += num(r["Gastos"]) / book.fx(d)
     for m in ieb["IEB_DETALLE_DE_MOVIMIENTOS"]:
         d, amount = day(m["Fecha Conc."] or m["Fecha Liq."]), abs(num(m["Importe en Pesos"]))
         label = {"NDMP": "Monthly fee", "ND": "Other account charge", "DIV": "Dividend fee"}.get(m["Comprobante"])
