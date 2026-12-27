@@ -636,9 +636,8 @@ function mismatch() {
 }
 
 function oldStatement() {
-  const last = state.files.filter((f) => f.broker === 'IEB').map((f) => f.to).sort().at(-1);
-  if (!hasIEB() || !last || Date.now() - Date.parse(last) < 32 * 864e5) return null;
-  return el('p', { class: 'old muted small' }, `Your last IEB statement ends on ${shortDate(last)}, so anything newer isn’t counted. `, el('button', { text: 'Add a newer one', onclick: () => go('data') }));
+  if (!hasIEB() || !isOld('IEB')) return null;
+  return el('p', { class: 'old muted small' }, `Your last IEB statement ends on ${shortDate(lastDay('IEB'))}, so anything newer isn’t counted. `, el('button', { text: 'Add a newer one', onclick: () => go('data') }));
 }
 
 // The days companies report earnings, which can move their price a lot
@@ -1043,10 +1042,10 @@ function hindsight() {
 }
 
 // ── Data ────────────────────────────────────────────────────────────────────
+const filePicker = (text, busy) => el('input', { type: 'file', accept: '.pdf,.xlsx', multiple: true, onchange: (e) => { importFiles([...e.target.files], text, busy); e.target.value = ''; } });
 function dropZone() {
   const text = el('strong', { text: touch.matches ? 'Choose your files' : 'Drop your files here, or click to choose' });
-  const input = el('input', { type: 'file', accept: '.pdf,.xlsx', multiple: true, onchange: (e) => { importFiles([...e.target.files], text); e.target.value = ''; } });
-  return el('label', { class: 'drop' }, input, text, el('span', { class: 'muted', text: 'IEB’s “Resumen de Cuenta” in PDF, the Balanz results export, or a workbook made by ieb-converter' }));
+  return el('label', { class: 'drop' }, filePicker(text), text, el('span', { class: 'muted', text: 'IEB’s “Resumen de Cuenta” in PDF, the Balanz results export, or a workbook made by ieb-converter' }));
 }
 
 let adding = '';  // what was shared from another app, while it's imported
@@ -1057,12 +1056,36 @@ function welcome() {
     el('div', { style: 'margin:12px 0 18px' }, el('h2', { text: 'Add your investments' }), el('p', { class: 'muted', text: 'Files stay on this device. Only ticker symbols are sent out, to look up prices.' })), dropZone(), state.files.length > 0 && fileList()];
 }
 
-const fileList = () => card('Imported files', 'Overlapping files are fine: repeated movements are counted once.', el('ul', { class: 'list' }, state.files.map((f) => el('li', {},
-  el('div', {}, el('strong', { text: f.name }), el('div', { class: 'muted small', text: f.broker ? `${f.broker} · ${mask(f.rows)} rows · ${shortDate(f.from)} to ${shortDate(f.to)}` : '' })),
+const fileRows = (files) => el('ul', { class: 'list files' }, files.map((f) => el('li', {},
+  el('div', {}, el('strong', { text: f.broker ? `${shortDate(f.from)} to ${shortDate(f.to)}` : f.name }), f.broker && el('div', { class: 'muted small', text: `${mask(f.rows)} movements · ${f.name}` })),
   el('button', { class: 'quiet', text: 'Remove', onclick: async () => {
-    if (!confirm(`Remove ${f.name} from the tracker? Your original file isn’t touched.`)) return;
+    if (!confirm(`Remove ${f.broker ? `the ${f.broker} file ` : ''}${f.name} from the tracker? Your original file isn’t touched.`)) return;
     await act(() => api('/api/remove', { id: f.id }));
-  } })))));
+  } }))));
+const fileList = () => card('Imported files', null, fileRows(state.files));
+
+// A statement a month old is worth replacing. Balanz's file only shows its last movement, which can be old without anything missing
+const lastDay = (broker) => state.files.filter((f) => f.broker === broker).map((f) => f.to).sort().at(-1);
+const isOld = (broker) => broker === 'IEB' && Date.now() - Date.parse(lastDay(broker)) >= 32 * 864e5;
+const EXPORT = { IEB: '“Resumen de Cuenta” in PDF', Balanz: 'results export in Excel' };
+// Each broker on its own, so that it's clear which one needs a newer file
+function brokerData(broker) {
+  const last = lastDay(broker), files = state.files.filter((f) => f.broker === broker).sort((a, b) => (a.to < b.to ? 1 : a.to > b.to ? -1 : 0)), held = state.held[broker], days = -until(last);
+  const node = card(broker, null, [
+    el('p', { class: 'muted small', text: held ? `You hold ${mask(held)} investment${held === 1 ? '' : 's'} there. To add what came later, choose a new ${EXPORT[broker]} that starts on ${shortDate(last)} or earlier. What’s repeated is counted once.`
+      : `It only needs updating if something happened at ${broker} after that day.` }),
+    fileRows(files)]);
+  const text = el('span', { text: 'Update' }), head = node.querySelector('.card-head');
+  node.classList.add('broker');
+  if (isOld(broker) || !held) head.querySelector('h2').append(el('span', { class: `tag ${held ? 'due' : ''}`, text: held ? 'Needs updating' : 'Nothing held' }));
+  head.firstChild.append(el('p', { class: 'up-to' }, 'Up to ', el('strong', { text: shortDate(last) }), days > 0 && ', ', days > 0 && el('span', { class: 'ago', text: days === 1 ? 'yesterday' : `${days} days ago` })));
+  head.append(el('label', { class: `quiet update ${held ? 'needed' : ''}` }, filePicker(text, 'Reading…'), text));
+  return node;
+}
+function brokersData() {
+  const brokers = [...new Set(state.files.map((f) => f.broker).filter(Boolean))].sort((a, b) => (state.held[b] > 0) - (state.held[a] > 0) || (a === 'IEB' ? -1 : 1)), others = state.files.filter((f) => !f.broker);
+  return [...brokers.map(brokerData), others.length > 0 && card('Other files', 'Nothing in them could be used.', fileRows(others))];
+}
 
 // Coming back to the app counts as opening it, because a phone keeps it in the background for days
 const privacy = () => card('Privacy', null, el('label', { class: 'switch' }, el('span', {}, el('strong', { text: 'Start with the numbers hidden' }),
@@ -1077,7 +1100,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function data() {
-  return [...messageList(), dropZone(), fileList(), touch.matches && privacy(),
+  return [...messageList(), ...brokersData(), dropZone(), touch.matches && privacy(),
     state.problems.length > 0 && card('Worth reviewing', null, el('ul', { class: 'list' }, state.problems.map((p) => el('li', { text: maskText(p) })))),
     card('Checks', 'What the tracker worked out, compared with everything your brokers’ files print.', el('ul', { class: 'list' }, state.checks.map((c) => el('li', {},
       el('span', {}, el('strong', { class: c.ok ? 'up' : 'down', text: c.ok ? '✓ ' : '✗ ' }), c.name), el('span', { class: 'muted', text: maskText(c.detail) }))))),
@@ -1107,9 +1130,9 @@ const readFile = (file) => new Promise((resolve, reject) => {
   reader.readAsDataURL(file);
 });
 
-async function importFiles(files, text) {
+async function importFiles(files, text, busy = 'Reading files and looking up prices…') {
   if (!files.length) return;
-  if (text) text.textContent = 'Reading files and looking up prices…';
+  if (text) text.textContent = busy;
   await act(async () => {
     const answer = await api('/api/import', { files: await Promise.all(files.map(readFile)) });
     messages = answer.messages.map((m) => ({ text: m.text, fresh: true }));

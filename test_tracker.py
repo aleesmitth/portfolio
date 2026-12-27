@@ -202,13 +202,14 @@ class Ieb(Case):
             ["MSFT CEDEAR MICROSOFT", "2026-02-05", "2026-02-05", "DETR", 7, None, 10, 1500, 10]]), self.ieb_file("2026-02-01", "2026-03-10", name="b.xlsx", moves=[
             ["2026-02-05", "2026-02-05", "CPRA", 1, "MSFT CEDEAR", 10, 1500, -15000, None, None]])
         self.addCleanup(app.STORE.__init__)
-        for files, expected in (([self.balanz_file(moved, sold), ieb], "IEB"), ([self.balanz_file(sold, name="sold.xlsx"), other], "all"),
-                                ([still_there, ieb], "all"), ([ieb], "all"), ([self.balanz_file(sold, name="only.xlsx")], "all")):
+        for files, expected, held in (([self.balanz_file(moved, sold), ieb], "IEB", (1, 0)), ([self.balanz_file(sold, name="sold.xlsx"), other], "all", (1, 0)),
+                                      ([still_there, ieb], "all", (1, 1)), ([ieb], "all", (1, 0)), ([self.balanz_file(sold, name="only.xlsx")], "all", (0, 0))):
             app.STORE.ledger, app.STORE.markets, app.STORE.portfolios = importers.load(files), {}, {}
             with mock.patch.object(market, "read_cache", return_value={"raw": {"fx:ccl": {"2026-01-05": 1000}}}):
                 with self.subTest([name for _, name in files]):
                     self.assertEqual(app.view({}, app.STORE.ledger), expected)
                     self.assertEqual(app.view({"broker": "Balanz"}, app.STORE.ledger), "Balanz" if len(files) > 1 else "all")
+                    self.assertEqual(app.still_held(app.STORE.portfolio("ccl")), dict(zip(("IEB", "Balanz"), held)))  # which one needs newer files
 
     def test_ieb_view_has_the_balanz_buy_price_but_not_balanz_sales(self):
         moved = balanz(10, "2026-01-05", "2026-02-05", 1000, 1500, out="Transferencia Externa / 9")

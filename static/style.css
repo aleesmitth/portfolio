@@ -165,11 +165,17 @@ tr.link { cursor: pointer; }
 .what-if select, .what-if input[type=number] { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 5px 8px; } .what-if input[type=number] { width: 104px; }
 .what-if input[type=range] { flex: 1 1 220px; min-width: 0; accent-color: var(--s1); } .what-if .moved { min-width: 62px; text-align: right; font-variant-numeric: tabular-nums; } .what-if + .tiles { margin-bottom: 0; }
 .search { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; width: min(280px, 100%); }
+.broker h2 { font-size: 18px; } .card-head .up-to { margin-top: 2px; font-size: 14px; } .up-to strong { color: var(--ink); } .up-to .ago { white-space: nowrap; }
+.tag { display: inline-block; margin-left: 10px; padding: 1px 9px; border: 1px solid var(--line); border-radius: 11px; color: var(--ink-2); font-size: 12.5px; font-weight: 400; vertical-align: 2px; white-space: nowrap; } .tag.due { background: var(--warn-bg); color: var(--ink); }
+.update { position: relative; cursor: pointer; } .update input { position: absolute; inset: 0; width: 100%; opacity: 0; pointer-events: none; } .update:focus-within { border-color: var(--s1); }
+.update.needed { background: light-dark(#257de0, #2b72c4); border-color: transparent; color: #fff; font-weight: 600; } .update.needed:focus-within { outline: 2px solid var(--s1); outline-offset: 2px; }
 .drop { position: relative; display: block; border: 2px dashed var(--axis); border-radius: 12px; padding: 34px 20px; text-align: center; background: var(--surface); cursor: pointer; margin-bottom: 16px; }
+.card + .drop { padding-block: 18px; }
 .drop.over, .drop:focus-within { border-color: var(--s1); } .drop strong { display: block; font-size: 16px; }
 .drop input { position: absolute; inset: 0; width: 100%; opacity: 0; pointer-events: none; }
 .notice { background: var(--warn-bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
 .list { list-style: none; margin: 0; padding: 0; } .list li { overflow-wrap: anywhere; display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 9px 0; border-bottom: 1px solid var(--grid); flex-wrap: wrap; } .list li:last-child { border: 0; }
+.broker .files { margin-top: 12px; border-top: 1px solid var(--grid); } .files strong { font-weight: 500; } .files li { flex-wrap: nowrap; align-items: center; } .broker .files li:last-child { padding-bottom: 0; }
 .metric { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 9px 0; border-bottom: 1px solid var(--grid); } .metric:last-child { border: 0; }
 .metric strong { font-variant-numeric: tabular-nums; } .metric p { grid-column: 1 / -1; color: var(--ink-2); font-size: 12.5px; }
 

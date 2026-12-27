@@ -22,7 +22,7 @@ companies report earnings come from the web version's page, in one list for ever
 - **IEB's own dollar figures are different**, because it converts at a lower rate, close to the official one. In pesos the two match.
 - **Return** is time-weighted. **Yearly return** is XIRR, on the money while it was invested.
 - **Sales** use the oldest purchase first (FIFO).
-- **It works with IEB, Balanz or both.** With both, you can see each one or the two together.
+- **It works with IEB, Balanz or both.** With both, you can see each one or the two together. The data section shows them apart: up to which day each one goes, whether you still hold anything there, and so which one needs a newer file.
 - **If you moved everything from Balanz to IEB**, it opens on the IEB portfolio. Holdings moved from Balanz are in it from the day they were bought at Balanz, at the price paid. "Closed at Balanz" has only what was bought and sold there, and the two add up to "Both".
 - **Balanz dividends** on a ticker that was partly moved are split by units held that day.
 - **S&P 500 comparison** on Overview puts your new money into the index on the days you invested it and never sells, dividends reinvested. Money from a sale that you invest again isn't new: it was already in the index. The "?" also gives the result of copying your sales: selling the same dollars of the index each time you sold, and buying them back when you bought again.

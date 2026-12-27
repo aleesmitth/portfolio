@@ -151,9 +151,14 @@ def view(query, ledger):
     return choose(query.get("broker"), {ALL, *brokers}, importers.IEB if all_moved(whole) else ALL)
 
 
+def still_held(whole):
+    """How many investments are still at each broker."""
+    return {b: len({lot["asset"] for lot in whole.lots if lot["broker"] == b}) for b in (importers.IEB, importers.BALANZ)}
+
+
 def all_moved(whole):
     """Whether Balanz was left for IEB: holdings were moved and none is still there."""
-    return bool(whole.carried) and not any(lot["broker"] == importers.BALANZ for lot in whole.lots)
+    return bool(whole.carried) and not still_held(whole)[importers.BALANZ]
 
 
 def carried(p, ledger):
@@ -201,6 +206,7 @@ def state(query):
                   for f in files],
         "filters": {"broker": broker, "scope": scope, "fx": fx, "range": choose(query.get("range"), {*RANGES, "YTD"}, "ALL")},
         "brokers": sorted({s["broker"] for s in ledger.sources}), "moved": bool(everything.carried), "all_moved": all_moved(everything),
+        "held": still_held(everything),
         "as_of": p.as_of, "prices_updated": quotes.updated, "rate": quotes.fx.at(p.as_of), "first_day": p.days[0],
         "total": p.total[-1] + cash, "invested_value": p.total[-1], "cash": cash,
         "day": {"pct": day_return, "gain": perf["gains"][-1], "date": p.days[-1]},
