@@ -51,7 +51,6 @@ const ICONS = {
 ICONS.closed = `${ICONS.eye}<path d="M4 3.5l16 17"/>`;
 const saved = (() => { try { return JSON.parse(localStorage.getItem('view')) || {}; } catch { return {}; } })();
 const filters = { range: 'ALL', broker: '', scope: 'all', fx: 'ccl', profitIn: 'Dollars', compare: ['S&P 500'], compareTicker: ['S&P 500'], hide: false, ...saved };
-if (filters.private) filters.hide = true;
 let state = null, messages = [], request = 0;
 // updating: what's shown is from last time, until Python has started. trouble: why it stayed like that
 let updating = false, refreshing = false, trouble = '';
@@ -1112,18 +1111,6 @@ function brokersData() {
   return [...brokers.map(brokerData), others.length > 0 && card('Other files', 'Nothing in them could be used.', fileRows(others))];
 }
 
-// Coming back to the app counts as opening it, because a phone keeps it in the background for days
-const privacy = () => card('Privacy', null, el('label', { class: 'switch' }, el('span', {}, el('strong', { text: 'Start with the numbers hidden' }),
-  el('span', { class: 'muted small', text: 'Every time you open the app or come back to it, until you tap the eye on Overview.' })),
-el('input', { type: 'checkbox', role: 'switch', checked: filters.private, onchange: (e) => { filters.private = e.target.checked; remember(); } })));
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden || !filters.private || filters.hide || !state) return;
-  filters.hide = true;
-  remember();
-  $('detail').close();
-  render();
-});
-
 // Long text that's rarely needed: one line, which opens on a tap. What's open stays open when the page is drawn again
 const folds = {};
 function fold(title, line, body, open = false) {
@@ -1133,7 +1120,7 @@ function fold(title, line, body, open = false) {
 
 function data() {
   const wrong = state.checks.filter((c) => !c.ok), all = mask(state.checks.length);
-  return [...messageList(), ...brokersData(), dropZone(), touch.matches && privacy(),
+  return [...messageList(), ...brokersData(), dropZone(),
     state.problems.length > 0 && card('Worth reviewing', null, el('ul', { class: 'list' }, state.problems.map((p) => el('li', { text: maskText(p) })))),
     fold('Checks', wrong.length ? el('span', { class: 'down', text: `✗ ${mask(wrong.length)} of ${all} didn’t pass` }) : [el('span', { class: 'up', text: '✓ ' }), `All ${all} passed. What’s here matches your brokers’ files.`], el('ul', { class: 'list' }, [...wrong, ...state.checks.filter((c) => c.ok)].map((c) => el('li', {},
       el('span', {}, el('strong', { class: c.ok ? 'up' : 'down', text: c.ok ? '✓ ' : '✗ ' }), c.name), el('span', { class: 'muted', text: maskText(c.detail) })))), wrong.length > 0),
