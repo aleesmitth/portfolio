@@ -50,7 +50,7 @@ const ICONS = {
 };
 ICONS.closed = `${ICONS.eye}<path d="M4 3.5l16 17"/>`;
 const saved = (() => { try { return JSON.parse(localStorage.getItem('view')) || {}; } catch { return {}; } })();
-const filters = { range: 'ALL', scope: 'all', fx: 'ccl', profitIn: 'Dollars', compare: ['S&P 500'], compareTicker: ['S&P 500'], hide: false, ...saved, broker: 'all' };  // it always opens on both brokers
+const filters = { range: 'ALL', scope: 'all', fx: 'ccl', profitIn: 'Dollars', salesBy: 'By date', compare: ['S&P 500'], compareTicker: ['S&P 500'], hide: false, ...saved, broker: 'all' };  // it always opens on both brokers
 let state = null, messages = [], request = 0;
 // updating: what's shown is from last time, until Python has started. trouble: why it stayed like that
 let updating = false, refreshing = false, trouble = '';
@@ -1046,21 +1046,30 @@ function hindsight() {
   known.forEach((r) => { sums[r.asset] = (sums[r.asset] || 0) + r.saved; });
   const ranked = Object.entries(sums).sort((a, b) => b[1] - a[1]);
   const verdict = (v) => (v == null ? el('span', { class: 'muted', text: 'Price not confirmed' }) : change(v, `${v < 0 ? 'Missed' : 'Saved'} ${cents(Math.abs(v))}`));
-  return card(title, `What each sale brought in, against what the same units would be worth on ${day}. This isn’t extra profit, because the money from a sale can be earning elsewhere. Dividends paid since the sale aren’t counted.`, [
-    el('div', { class: 'facts', style: 'margin-bottom:12px' },
-      el('span', {}, 'Good calls so far ', el('strong', { text: `${mask(good)} of ${mask(known.length)}` })),
-      el('span', {}, total < 0 ? 'Missed overall ' : 'Saved overall ', el('strong', {}, change(total, money(Math.abs(total)))))),
-    bars(biggest(ranked, 1).map(([key, v]) => ({ name: named(key), value: v, note: `${state.assets[key].name}: ${v < 0 ? 'missed' : 'saved'} ${cents(Math.abs(v))} by selling`, onclick: () => openAsset(key) })), { format: (v) => signed(v), signed: true })],
-  () => el('div', {}, el('h3', { text: 'Sale by sale', style: 'margin-bottom:4px' }), table([
+  const by = {
+    'By date': () => table([
       { name: 'Security', get: (r) => named(r.asset), show: (r) => security(r.asset), left: true },
-      { name: 'Sold', get: (r) => r.sold, show: (r) => shortDate(r.sold) },
+      { name: 'Date sold', get: (r) => r.sold, show: (r) => shortDate(r.sold) },
       { name: 'Units', get: (r) => r.qty, show: (r) => (Math.abs(r.units_now - r.qty) < 0.001 ? units(r.qty) : el('span', {}, units(r.qty), el('span', { class: 'sub', text: `${units(r.units_now)} after the split` }))) },
       { name: 'You received', get: (r) => r.proceeds, show: (r) => cents(r.proceeds) },
       { name: 'Worth now', get: (r) => r.worth, show: (r) => cents(r.worth) },
       { name: 'Since then', get: (r) => r.worth && r.worth / r.proceeds - 1, show: (r) => (r.worth == null ? '–' : signedPercent(r.worth / r.proceeds - 1)) },
       { name: 'By selling', get: (r) => r.saved, show: (r) => verdict(r.saved) },
-    ], state.hindsight, { sort: 'By selling', tall: true, onrow: narrow.matches && ((r) => openAsset(r.asset)), brief: { title: (r) => named(r.asset), sub: (r) => `Sold ${shortDate(r.sold)} · ${units(r.qty)} units`, value: 'By selling',
-      note: (r) => (r.worth == null ? '' : `price ${signedPercent(r.worth / r.proceeds - 1)} since`), has: ['Security', 'Sold', 'Units'] } })));
+    ], state.hindsight, { sort: 'Date sold', tall: true, first: 5, onrow: narrow.matches && ((r) => openAsset(r.asset)), brief: { title: (r) => named(r.asset), sub: (r) => `Sold ${shortDate(r.sold)} · ${units(r.qty)} units`, value: 'By selling',
+      note: (r) => (r.worth == null ? '' : `price ${signedPercent(r.worth / r.proceeds - 1)} since`), has: ['Security', 'Date sold', 'Units'] } }),
+    'By ticker': () => bars(biggest(ranked, 1).map(([key, v]) => ({ name: named(key), value: v, note: `${state.assets[key].name}: ${v < 0 ? 'missed' : 'saved'} ${cents(Math.abs(v))} by selling`, onclick: () => openAsset(key) })), { format: (v) => signed(v), signed: true }),
+  };
+  const box = el('div'), pick = el('div', { class: 'segments', role: 'group', 'aria-label': 'Show the sales' });
+  const draw = (choice) => {
+    box.replaceChildren(by[choice]());
+    pick.replaceChildren(...Object.keys(by).map((k) => el('button', { text: k, 'aria-pressed': String(k === choice), onclick: () => { filters.salesBy = k; remember(); draw(k); } })));
+  };
+  draw(filters.salesBy in by ? filters.salesBy : 'By date');
+  return card(title, `What each sale brought in, against what the same units would be worth on ${day}. This isn’t extra profit, because the money from a sale can be earning elsewhere. Dividends paid since the sale aren’t counted.`, [
+    el('div', { class: 'facts', style: 'margin-bottom:12px' },
+      el('span', {}, 'Good calls so far ', el('strong', { text: `${mask(good)} of ${mask(known.length)}` })),
+      el('span', {}, total < 0 ? 'Missed overall ' : 'Saved overall ', el('strong', {}, change(total, money(Math.abs(total)))))),
+    el('div', { style: 'margin-bottom:10px' }, pick), box]);
 }
 
 // ── Data ────────────────────────────────────────────────────────────────────
