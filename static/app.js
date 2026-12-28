@@ -29,11 +29,13 @@ const change = (v, text) => el('span', { class: tone(v), text });
 const days = (n) => (n >= 60 ? `${mask(Math.round(n / 30.4))} months` : `${mask(Math.round(n))} days`);
 
 // ── State ───────────────────────────────────────────────────────────────────
-const TABS = { overview: 'Overview', holdings: 'Holdings', performance: 'Performance', activity: 'Activity', tickers: 'Tickers', data: 'Data' };
+const TABS = { overview: 'Overview', holdings: 'Holdings', performance: 'Performance', activity: 'Activity', data: 'Data' };
+// Some sections are in parts, with their names at the top. Swiping goes through all of them in this order
+const PARTS = { holdings: ['Held now', 'All tickers'], activity: ['Trading', 'Money', 'History'] }, part = { holdings: 'Held now', activity: 'Trading' };
+const SCREENS = Object.keys(TABS).flatMap((key) => (PARTS[key] || ['']).map((name) => [key, name]));
 const ICONS = {
   overview: '<rect x="3.5" y="3.5" width="7" height="9" rx="1.2"/><rect x="13.5" y="3.5" width="7" height="5" rx="1.2"/><rect x="13.5" y="11.5" width="7" height="9" rx="1.2"/><rect x="3.5" y="15.5" width="7" height="5" rx="1.2"/>',
   holdings: '<rect x="3" y="7.5" width="18" height="12.5" rx="1.8"/><path d="M8.5 7.5V5.8A1.8 1.8 0 0 1 10.3 4h3.4a1.8 1.8 0 0 1 1.8 1.8v1.7M3 13h18"/>',
-  tickers: '<circle cx="10.8" cy="10.8" r="6.8"/><path d="m20.5 20.5-4.9-4.9"/>',
   performance: '<path d="m3 17 6-6 4 4 8-8.5M15.5 6.5H21V12"/>',
   activity: '<path d="M4 8.5h15.5M15.5 4.5l4 4-4 4M20 15.5H4.5M8.5 11.5l-4 4 4 4"/>',
   data: '<path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5M4 15v3.2A1.8 1.8 0 0 0 5.8 20h12.4a1.8 1.8 0 0 0 1.8-1.8V15"/>',
@@ -55,6 +57,7 @@ let state = null, messages = [], request = 0;
 let updating = false, refreshing = false, trouble = '';
 const touch = matchMedia('(pointer: coarse)'), narrow = matchMedia('(max-width: 560px)');
 const tab = () => (location.hash.slice(1) in TABS ? location.hash.slice(1) : 'overview');
+const screen = () => [tab(), part[tab()]].join(' '), hasFigures = () => tab() in USUAL && (!PARTS[tab()] || part[tab()] === PARTS[tab()][0]);
 
 async function api(path, body) {
   if (globalThis.tracker) {  // the web version: the same Python, running in this browser (web/start.js)
@@ -124,9 +127,9 @@ function working() {
 let reading = null;
 function keepPlace(redraw) {
   const line = innerHeight * 0.35, cards = () => [...$('main').querySelectorAll('.card')].map((c) => ({ name: c.querySelector('h2')?.firstChild?.data, at: c.getBoundingClientRect() }));
-  if (reading?.tab !== tab() || Math.abs(reading.y - scrollY) > 1) {
+  if (reading?.screen !== screen() || Math.abs(reading.y - scrollY) > 1) {
     const read = scrollY > 0 && cards().find((c) => c.name && c.at.top < line && c.at.bottom > line);
-    reading = read ? { tab: tab(), name: read.name, top: read.at.top } : null;
+    reading = read ? { screen: screen(), name: read.name, top: read.at.top } : null;
   }
   redraw();
   const now = reading && cards().find((c) => c.name === reading.name);
@@ -145,7 +148,7 @@ function setFilter(name, value) {
 // With a finger, the phone's back button goes to Overview from any section and leaves the app from there.
 // With a mouse, back is the browser's: through every section seen
 let shown = '';
-const places = {};  // how far down each section was
+const places = {};  // how far down each screen was
 function go(key) {
   if (key === tab()) {
     if (touch.matches) scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
@@ -161,10 +164,10 @@ function go(key) {
   return null;
 }
 function moved() {
-  if (!state || tab() === shown) return;
+  if (!state || screen() === shown) return;
   places[shown] = scrollY;
   render();
-  scrollTo(0, (touch.matches && places[tab()]) || 0);
+  scrollTo(0, (touch.matches && places[screen()]) || 0);
   if (view() !== (coming ?? viewed)) load();
 }
 
@@ -187,17 +190,17 @@ addEventListener('popstate', () => {
 function render() {
   hideTip();
   const top = scrollY;
-  shown = tab();
+  shown = screen();
   $('tabs').replaceChildren(...Object.entries(TABS).map(([key, name]) =>
     iconButton(key, name, { 'aria-current': tab() === key && 'page', onclick: () => go(key) })));
   $('where').textContent = TABS[tab()];
   $('refresh').hidden = !state.files.length;
-  $('preferences').hidden = state.empty || !USUAL[tab()];
+  $('preferences').hidden = state.empty || !hasFigures();
   working();
-  const page = state.empty ? welcome : { overview, holdings, tickers, performance, activity, data }[tab()];
+  const page = state.empty ? welcome : { overview, holdings, performance, activity, data }[tab()];
   // Cards are attached before their charts draw, because charts measure their width
   const later = [];
-  $('main').replaceChildren(...[trouble && el('div', { class: 'notice', role: 'status', text: trouble }), ...(state.empty || ['data', 'tickers'].includes(tab()) ? [] : filterRow()), ...page((fn) => later.push(fn))].filter(Boolean));
+  $('main').replaceChildren(...[trouble && el('div', { class: 'notice', role: 'status', text: trouble }), ...page((fn) => later.push(fn))].filter(Boolean));
   later.forEach((fn) => fn());
   scrollTo(0, top);  // the page is shorter for a moment while it's drawn again
 }
@@ -228,10 +231,14 @@ const RATES = [['ccl', 'Dollar CCL'], ['mep', 'Dollar MEP']], SCOPES = [['all', 
 const rateMenu = () => dropdown('fx', 'Exchange rate', RATES);
 const brokerPick = () => segments('broker', [...(state.all_moved ? [['IEB', 'IEB portfolio'], ['Balanz', 'Closed at Balanz']] : [['IEB', 'IEB'], ['Balanz', 'Balanz']]), ['all', 'Both']]);
 // On a narrow screen only the period stays in sight. The rest is behind a button, and what isn't as usual is written below
-// The period stays in sight when scrolling. Where there's none to choose, it says what's shown instead
-const filterRow = () => [el('div', { class: `filters${dated() ? ' pinned' : ' still'}` },
-  dated() ? segments('range', ['1M', '3M', '6M', 'YTD', '1Y', 'ALL'].map((r) => [r, r === 'ALL' ? 'All' : r]))
-    : el('span', { class: 'when muted small', text: tab() === 'holdings' ? `As of ${shortDate(state.as_of)}` : `Since ${shortDate(state.first_day)}` }),
+// The period stays in sight when scrolling. Where there's none to choose, something else goes first in the row
+const ranges = () => segments('range', ['1M', '3M', '6M', 'YTD', '1Y', 'ALL'].map((r) => [r, r === 'ALL' ? 'All' : r]));
+const partPick = () => el('div', { class: 'parts', role: 'group', 'aria-label': `Parts of ${TABS[tab()]}` }, PARTS[tab()].map((name) => el('button', { text: name, 'aria-pressed': String(part[tab()] === name), onclick: () => {
+  part[tab()] = name;
+  moved();
+  document.querySelector('.parts [aria-pressed=true]').focus({ preventScroll: true });  // it's a new button by now
+} })));
+const filterRow = (first) => [el('div', { class: `filters${dated() ? ' pinned' : ' still'}` }, first,
   iconButton('filters', 'More filters', { class: `tool more${unusual().length ? ' on' : ''}`, 'aria-haspopup': 'dialog', onclick: openFilters }),
   el('div', { class: 'others' }, both() && brokerPick(), dropdown('scope', 'Investments included', SCOPES), rateMenu())),
   unusual().length > 0 && el('p', { class: 'unusual muted small', text: unusual().join(' · ') })];
@@ -308,9 +315,9 @@ const sorted = (rows, column, down) => (column ? [...rows].sort((a, b) => {
 
 // A table on a phone: one line per row, with nothing to move sideways. On the right goes the figure it's sorted by.
 // brief: {title, sub, value: the column shown at first, note, has: the columns already in the title and the line below it}
-function lines(columns, rows, { sort, descending, onrow, brief }) {
+function lines(columns, rows, { sort, descending, onrow, brief, first = 10 }) {
   const list = el('div'), usual = columns.find((c) => c.name === brief.value), text = (r, c) => (c.show ? c.show(r) : c.get(r)) ?? '–';
-  let by = columns.find((c) => c.name === sort), down = descending, all = rows.length <= 25;
+  let by = columns.find((c) => c.name === sort), down = descending, all = rows.length <= first * 1.3;
   const turn = el('button', { class: 'quiet', onclick: () => { down = !down; draw(); } });
   const right = (r) => {
     if (!by || by === usual || brief.has.includes(by.name)) return [text(r, usual), brief.note && el('span', { class: 'sub' }, brief.note(r))];
@@ -320,7 +327,7 @@ function lines(columns, rows, { sort, descending, onrow, brief }) {
   const draw = () => {
     turn.textContent = down ? '↓' : '↑';
     turn.setAttribute('aria-label', down ? 'Descending' : 'Ascending');
-    list.replaceChildren(...sorted(rows, by, down).slice(0, all ? rows.length : 20).map((r) => el(onrow ? 'button' : 'div', { class: 'entry', onclick: onrow && (() => onrow(r)) },
+    list.replaceChildren(...sorted(rows, by, down).slice(0, all ? rows.length : first).map((r) => el(onrow ? 'button' : 'div', { class: 'entry', onclick: onrow && (() => onrow(r)) },
       el('span', { class: 'what-it-is' }, el('strong', {}, brief.title(r)), el('span', { class: 'sub' }, brief.sub(r))), el('span', { class: 'figures' }, right(r)))),
     ...(all ? [] : [el('button', { class: 'quiet every', text: `Show all ${mask(rows.length)}`, onclick: () => { all = true; draw(); } })]));
   };
@@ -343,8 +350,8 @@ function figure(label, value, note, sign, about) {
 const figures = (...list) => el('div', { class: narrow.matches ? 'stats' : 'tiles' }, list);
 
 // columns: [{name, get, show, left}]; click a header to sort
-function table(columns, rows, { sort, descending = true, tall, onrow, brief } = {}) {
-  if (brief && narrow.matches && rows.length) return lines(columns, rows, { sort, descending, onrow, brief });
+function table(columns, rows, { sort, descending = true, tall, onrow, brief, first } = {}) {
+  if (brief && narrow.matches && rows.length) return lines(columns, rows, { sort, descending, onrow, brief, first });
   const box = el('div', { class: `table ${tall ? 'tall' : ''}` });
   let by = sort, down = descending;
   const draw = () => {
@@ -582,18 +589,18 @@ const lineSwitches = (names, place, redraw) => names.map((name) => el('button', 
 // ── Overview ────────────────────────────────────────────────────────────────
 function overview(later) {
   const p = state.performance, since = shortDate(p.days[0]);
-  const out = [mismatch(), heroRow(p), oldStatement(), reportingSoon(), myFigures()];
+  const out = [mismatch(), heroRow(p), oldStatement(), reportingSoon(), ...filterRow(ranges()), myFigures()];
   const mine = { name: 'Your portfolio', short: 'You', color: MINE, values: p.index, width: 2.5 }, growth = el('div', { class: 'chart' });
   const lines = () => [mine, ...Object.entries(p.benchmarks).filter(([name]) => filters.compare.includes(name)).map(([name, b]) => ({ name, short: name, color: MARKET[name], values: b.index, width: 1.5 }))];
   const drawGrowth = () => lineChart(growth, { days: p.days, series: lines(), zero: true, format: (v) => signedPercent(v), tick: (v, end) => (end ? signedPercent(v, 0) : percent(v, 0)), height: 300, label: `Portfolio return: ${lines().map((s) => `${s.name} ${signedPercent(s.values.at(-1))}`).join(', ')}` });
   const key = legend([{ ...mine, name: narrow.matches ? mine.short : mine.name }]);
   key.append(...lineSwitches(Object.keys(p.benchmarks), 'compare', drawGrowth));
-  out.push(card('Return compared with the market', `How much $1 invested on ${since} would have grown. Adding or taking out money doesn’t move your line.`, [key, growth],
+  const growthCard = card('Return compared with the market', `How much $1 invested on ${since} would have grown. Adding or taking out money doesn’t move your line.`, [key, growth],
     () => table([{ name: 'Date', get: (r) => r.d, show: (r) => shortDate(r.d), left: true }, ...lines().map((s) => ({ name: s.name, get: (r) => s.values[r.i], show: (r) => signedPercent(s.values[r.i]) }))],
       p.days.map((d, i) => ({ d, i })), { sort: 'Date', tall: true }), [
       mini('An example', ['You have', 'Your line'], [['You deposit $100', '$100', '0%'], ['It grows 10%', '$110', '+10%'],
         ['You deposit $1,000', '$1,110', '+10%'], ['It all grows 10%', '$1,221', '+21%']], true),
-      'It’s the same as 10% compounding twice. The S&P 500 and Nasdaq lines work the same way. Tap their names above the chart to show or hide them.']));
+      'It’s the same as 10% compounding twice. The S&P 500 and Nasdaq lines work the same way. Tap their names above the chart to show or hide them.']);
   later(drawGrowth);
 
   const worth = [{ name: 'Portfolio value', color: MINE, values: p.value, width: 2.5 }, { name: 'Money you put in', color: PUT_IN, values: p.invested, dash: true, width: 1.5 }];
@@ -616,23 +623,46 @@ function overview(later) {
       ? { gap: { ...gap, format: (v, i) => signed(p.value[i] - p.invested[i]) }, format: (v) => signedPercent(v), tick: (v) => percent(v, 0), label: 'Profit or loss as a percentage of the money you put in' }
       : { gap, format: (v) => money(v), tick: compact, label: 'Portfolio value and the money you put in' }) });
   };
-  out.push(card('Your profit over time', about, [p.put_in && el('div', { style: 'margin-bottom:10px' }, pick), value],
+  const profitCard = card('Your profit over time', about, [p.put_in && el('div', { style: 'margin-bottom:10px' }, pick), value],
     () => table([{ name: 'Date', get: (r) => r.d, show: (r) => shortDate(r.d), left: true }, ...worth.map((s) => ({ name: s.name, get: (r) => s.values[r.i], show: (r) => money(s.values[r.i]) })),
       { name: 'Profit or loss', get: (r) => p.value[r.i] - p.invested[r.i], show: (r) => change(p.value[r.i] - p.invested[r.i], signed(p.value[r.i] - p.invested[r.i])) },
       p.put_in && { name: '%', get: (r) => part[r.i], show: (r) => change(part[r.i], signedPercent(part[r.i])) }].filter(Boolean),
       p.days.map((d, i) => ({ d, i })), { sort: 'Date', tall: true }), p.put_in && [
-      mini('An example', ['Dollars', '%'], [['You deposit $1,000', '$0', '0%'], ['It grows to $1,100', '+$100', '+10%'], ['You deposit another $1,000', '+$100', '+5%']], true)]));
+      mini('An example', ['Dollars', '%'], [['You deposit $1,000', '$0', '0%'], ['It grows to $1,100', '+$100', '+10%'], ['You deposit another $1,000', '+$100', '+5%']], true)]);
   later(() => showIn(p.put_in ? filters.profitIn : 'Dollars'));
 
-  out.push(el('div', { class: 'columns' }, allocation(), contribution()));
+  growthCard.classList.add('wide');
+  profitCard.classList.add('wide');
+  const { date, gain, pct, movers } = state.day;
+  out.push(el('div', { class: 'columns even' }, growthCard, whatMoved(date, gain, pct, movers), profitCard, contribution()));
   return out;
+}
+
+// What each holding did on one day. The same for the last one in Overview and for any other in the calendar
+const biggest = (rows, key) => [...rows.filter((r) => r[key] > 0).slice(0, 6), ...rows.filter((r) => r[key] < 0).slice(-6)];  // on each side
+function whatMoved(day, gain, pct, movers) {
+  const rows = movers.filter((r) => Math.abs(r.gain) >= 0.005 || r.bought || r.sold), name = (r) => (state.assets[r.key] ? named(r.key) : r.key), open = (r) => state.assets[r.key] && openAsset(r.key);
+  const did = (r) => [r.bought > 0.5 && `bought ${money(r.bought)}`, r.sold > 0.5 && `sold ${money(r.sold)}`, r.income > 0.005 && `received ${cents(r.income)}`, r.income < -0.005 && `charged ${cents(-r.income)}`].filter(Boolean).join(', ');
+  const upper = (text) => text.replace(/^./, (c) => c.toUpperCase()), events = rows.filter(did).map((r) => `${name(r)}: ${did(r)}.`).join(' ');
+  const shown = biggest([...rows].sort((a, b) => b.gain - a.gain), 'gain');
+  return card(`What moved it on ${dayMonth(day)}`, null, [
+    el('p', { class: 'facts', style: 'margin-bottom:8px' }, el('span', {}, 'In total ', el('strong', {}, change(gain, `${signed(gain, 2)} (${signedPercent(pct, 2)})`)))),
+    shown.length ? bars(shown.map((r) => ({ name: name(r), value: r.gain, note: r.change == null ? '' : `Price ${signedPercent(r.change, 2)}`, onclick: state.assets[r.key] && (() => open(r)) })), { format: (v) => signed(v, Math.abs(v) < 10 ? 2 : 0), signed: true }) : el('p', { class: 'muted', text: 'Nothing moved.' }),
+    events && el('p', { class: 'muted small', style: 'margin-top:8px', text: events })].filter(Boolean),
+  () => table([
+    { name: 'Security', get: name, show: (r) => (state.assets[r.key] ? security(r.key, upper(did(r)) || undefined) : el('span', {}, el('strong', { text: r.key }), el('span', { class: 'sub', text: upper(did(r)) }))), left: true },
+    { name: 'Price', get: (r) => r.change, show: (r) => (r.change == null ? '–' : change(r.change, signedPercent(r.change, 2))) },
+    { name: 'US share', get: (r) => r.us, show: (r) => (r.us == null ? '–' : change(r.us, signedPercent(r.us, 2))) },
+    { name: 'Result', get: (r) => r.gain, show: (r) => change(r.gain, signed(r.gain, 2)) }], rows, { sort: 'Result', onrow: narrow.matches && open, brief: { title: name, sub: (r) => upper(did(r)) || state.assets[r.key]?.name || '', value: 'Result',
+    note: (r) => (r.change == null ? '' : ['price ', change(r.change, signedPercent(r.change, 2))]), has: ['Security'] } }),
+  ['What each investment added to your total that day, or took from it. Tap one to open it.', 'In the table, “Price” is what you hold, in dollars, and “US share” is the same company in the US.']);
 }
 
 // An IEB statement says up to which day it goes, so this doesn't depend on having traded. Balanz's file doesn't say it
 // A figure that isn't what the broker printed matters more than anything else on the page
 function mismatch() {
   const wrong = state.checks.filter((c) => c.vital && !c.ok).length;
-  return wrong > 0 && el('div', { class: 'notice', role: 'status' }, 'Something here doesn’t match your broker’s file, so don’t rely on these figures yet. ', el('button', { text: 'See what doesn’t match', onclick: () => go('data') }));
+  return wrong > 0 && el('div', { class: 'notice', role: 'status' }, 'Something here doesn’t match your broker’s file, so don’t rely on these figures yet. ', el('button', { text: 'See what doesn’t match', onclick: () => { folds.Checks = true; go('data'); } }));
 }
 
 function oldStatement() {
@@ -702,10 +732,10 @@ function allocation() {
 }
 
 function contribution() {
-  const all = state.contributions, best = all.filter((c) => c.profit > 0).slice(0, 6), worst = all.filter((c) => c.profit < 0).slice(-6);
+  const all = state.contributions;
   const label = (key) => named(key);
   return card('Where the result came from', `Profit or loss ${period()}, including holdings already sold. The largest on each side.`,
-    all.length ? bars([...best, ...worst].map((c) => ({ name: label(c.key), note: c.name, value: c.profit, onclick: state.assets[c.key] && (() => openAsset(c.key)) })), { format: (v) => signed(v), signed: true }) : el('p', { class: 'muted', text: 'Nothing in this period.' }),
+    all.length ? bars(biggest(all, 'profit').map((c) => ({ name: label(c.key), note: c.name, value: c.profit, onclick: state.assets[c.key] && (() => openAsset(c.key)) })), { format: (v) => signed(v), signed: true }) : el('p', { class: 'muted', text: 'Nothing in this period.' }),
     () => table([{ name: 'Security', get: (r) => label(r.key), show: (r) => (state.assets[r.key] ? security(r.key) : r.name), left: true }, { name: 'Status', get: (r) => (r.held ? 'Held' : 'Sold'), show: (r) => (state.assets[r.key] ? (r.held ? 'Held' : 'Sold') : ''), left: true },
       { name: 'Income less charges', get: (r) => r.income, show: (r) => (r.income ? signed(r.income, 2) : '–') }, { name: 'Total', get: (r) => r.profit, show: (r) => change(r.profit, signed(r.profit, 2)) }], all, { sort: 'Total', tall: true, brief: { title: (r) => label(r.key), sub: (r) => (state.assets[r.key] ? r.name : ''), value: 'Total', has: ['Security'] } }));
 }
@@ -751,8 +781,9 @@ function whatIf(rows) {
 }
 
 function holdings() {
+  if (part.holdings === 'All tickers') return allTickers();
   const rows = state.holdings;
-  return [myFigures(), card('Open holdings', 'As they stand today. Total result adds past sales and dividends of the same security. “US break-even” is the US share price at which you’d get back what you paid, purchase costs included, at today’s exchange rate and before the cost of selling. Select one to see its chart and trades.', table([
+  return [...filterRow(partPick()), myFigures(), card('Open holdings', `As of ${shortDate(state.as_of)}`, table([
     { name: 'Security', get: (r) => r.ticker || r.name, show: (r) => security(r.key, r.name), left: true },
     { name: 'Units', get: (r) => r.qty, show: (r) => units(r.qty) },
     { name: 'Avg. cost', get: (r) => r.average, show: (r) => cents(r.average) },
@@ -765,10 +796,15 @@ function holdings() {
     { name: 'Unrealised', get: (r) => r.unrealised, show: (r) => el('span', {}, change(r.unrealised, signed(r.unrealised)), el('span', { class: 'sub', text: signedPercent(r.unrealised_pct) })) },
     { name: 'Total result', get: (r) => r.total, show: (r) => change(r.total, signed(r.total)) },
   ], rows, { sort: 'Value', onrow: (r) => openAsset(r.key), brief: { title: (r) => r.ticker || r.name, sub: (r) => `${units(r.qty)} · ${r.name}`, value: 'Value',
-    note: (r) => [change(r.day_pct, signedPercent(r.day_pct, 2)), ' last day'], has: ['Security', 'Units'] } })),
-  nextReports(),
-  rows.length > 0 && whatIf(rows),
-  state.carried.length > 0 && card('Brought from Balanz', `Moved to IEB on ${shortDate(state.carried[0].moved)}. Buy prices are what you paid at Balanz, with commission, at the rate of each purchase day. Sales use the oldest units first.`, table([
+    note: (r) => [change(r.day_pct, signedPercent(r.day_pct, 2)), ' last day'], has: ['Security', 'Units'] } }), null, [
+    'Total result adds past sales and dividends of the same security.', '“US break-even” is the US share price at which you’d get back what you paid, purchase costs included, at today’s exchange rate and before the cost of selling.', 'Select one to see its chart and trades.']),
+  el('div', { class: 'columns even' }, allocation(), nextReports()),
+  rows.length > 0 && whatIf(rows)];
+}
+
+function broughtFromBalanz() {
+  const rows = state.carried.filter((c) => c.moved >= state.performance.days[0]);
+  return rows.length > 0 && card('Brought from Balanz', `Moved to IEB on ${shortDate(rows[0].moved)}. Buy prices are what you paid at Balanz, with commission, at the rate of each purchase day. Sales use the oldest units first.`, table([
     { name: 'Security', get: (r) => named(r.key), show: (r) => security(r.key), left: true },
     { name: 'Units moved', get: (r) => r.qty, show: (r) => units(r.qty) },
     { name: 'Bought', get: (r) => r.from, show: (r) => (r.from === r.to ? shortDate(r.from) : el('span', {}, shortDate(r.from), el('span', { class: 'sub', text: `to ${shortDate(r.to)}` }))) },
@@ -777,34 +813,30 @@ function holdings() {
     { name: 'Gain by then', get: (r) => r.gain, show: (r) => change(r.gain, signed(r.gain)) },
     { name: 'Result when sold', get: (r) => r.sales, show: (r) => change(r.sales, signed(r.sales)) },
     { name: 'Still held', get: (r) => r.held, show: (r) => (r.held > 0.001 ? units(r.held) : 'All sold') },
-  ], state.carried, { sort: 'Security', descending: false, onrow: (r) => openAsset(r.key), brief: { title: (r) => named(r.key), sub: (r) => `${units(r.qty)} units, bought ${r.from === r.to ? shortDate(r.from) : `from ${shortDate(r.from)}`}`,
-    value: 'Gain by then', note: () => 'gain by then', has: ['Security', 'Units moved', 'Bought'] } }))];
+  ], rows, { sort: 'Security', descending: false, onrow: (r) => openAsset(r.key), brief: { title: (r) => named(r.key), sub: (r) => `${units(r.qty)} units, bought ${r.from === r.to ? shortDate(r.from) : `from ${shortDate(r.from)}`}`,
+    value: 'Gain by then', note: () => 'gain by then', has: ['Security', 'Units moved', 'Bought'] } }));
 }
 
 // ── Performance ─────────────────────────────────────────────────────────────
 function performance(later) {
-  const p = state.performance, r = p.risk, out = [myFigures()];
-  out.push(dailyResults(p));
-  const fall = el('div', { class: 'chart' });
-  out.push(card('Falls from the peak', 'How far the portfolio was below its best point so far. Zero means a new high.', fall,
-    () => table([{ name: 'Date', get: (x) => x.d, show: (x) => shortDate(x.d), left: true }, { name: 'Below peak', get: (x) => p.drawdown[x.i], show: (x) => percent(p.drawdown[x.i]) }], p.days.map((d, i) => ({ d, i })), { sort: 'Date', tall: true })));
+  const p = state.performance, r = p.risk, out = [...filterRow(el('span', { class: 'when muted small', text: `Since ${shortDate(state.first_day)}` })), myFigures(), dailyResults(p)];
+  const fall = el('div', { class: 'chart' }), row = (name, value, note) => el('div', { class: 'metric' }, el('span', { text: name }), el('strong', { text: value }), el('p', { text: note }));
+  out.push(el('div', { class: 'columns even' }, r && card('Returns', null, [
+    row('Return since you started', signedPercent(p.twr), 'Time-weighted (TWR): the measure used to compare with funds and indexes.'),
+    row('The same, per year', p.annualised == null ? '–' : signedPercent(p.annualised), 'Shown once there’s a year of data.'),
+    row('Yearly return on your money', signedPercent(p.xirr), 'XIRR: also reflects how much you had invested at each moment.'),
+    row('Best day', `${signedPercent(r.best_day[0])}`, shortDate(r.best_day[1])),
+    row('Worst day', `${signedPercent(r.worst_day[0])}`, shortDate(r.worst_day[1]))]),
+  card('Falls from the peak', 'How far the portfolio was below its best point so far. Zero means a new high.', fall,
+    () => table([{ name: 'Date', get: (x) => x.d, show: (x) => shortDate(x.d), left: true }, { name: 'Below peak', get: (x) => p.drawdown[x.i], show: (x) => percent(p.drawdown[x.i]) }], p.days.map((d, i) => ({ d, i })), { sort: 'Date', tall: true }))));
   later(() => lineChart(fall, { days: p.days, series: [{ name: 'Below peak', color: LOSS, values: p.drawdown, area: true }], zero: true, format: (v) => percent(v), tick: (v) => percent(v, 0), height: 220, label: 'Fall from the previous peak over time' }));
-  out.push(card('Monthly returns', 'Time-weighted, in dollars.', heatmap(p.monthly)));
   if (r) {
-    const row = (name, value, note) => el('div', { class: 'metric' }, el('span', { text: name }), el('strong', { text: value }), el('p', { text: note }));
-    out.push(el('div', { class: 'columns' },
-      card('Risk', null, [
-        row('Sharpe ratio', ratio(r.sharpe), 'Return above a 4% risk-free rate, per unit of volatility.'),
-        row('Sortino ratio', ratio(r.sortino), 'The same, counting only the bad swings.'),
-        row('Typical bad day', percent(r.var95), 'One day in twenty was worse than this (95% value at risk).'),
-        row('Recovery from the largest fall', r.recovered ? shortDate(r.recovered) : 'Not yet', `Now ${percent(r.drawdown_now)} from the peak.`),
-        row('Correlation with the S&P 500', ratio(r.correlation), '1 moves together, 0 is unrelated.')]),
-      card('Returns', null, [
-        row('Return since you started', signedPercent(p.twr), 'Time-weighted (TWR): the measure used to compare with funds and indexes.'),
-        row('The same, per year', p.annualised == null ? '–' : signedPercent(p.annualised), 'Shown once there’s a year of data.'),
-        row('Yearly return on your money', signedPercent(p.xirr), 'XIRR: also reflects how much you had invested at each moment.'),
-        row('Best day', `${signedPercent(r.best_day[0])}`, shortDate(r.best_day[1])),
-        row('Worst day', `${signedPercent(r.worst_day[0])}`, shortDate(r.worst_day[1]))])));
+    out.push(card('Risk', null, el('div', { class: 'metrics' },
+      row('Sharpe ratio', ratio(r.sharpe), 'Return above a 4% risk-free rate, per unit of volatility.'),
+      row('Sortino ratio', ratio(r.sortino), 'The same, counting only the bad swings.'),
+      row('Typical bad day', percent(r.var95), 'One day in twenty was worse than this (95% value at risk).'),
+      row('Recovery from the largest fall', r.recovered ? shortDate(r.recovered) : 'Not yet', `Now ${percent(r.drawdown_now)} from the peak.`),
+      row('Correlation with the S&P 500', ratio(r.correlation), '1 moves together, 0 is unrelated.'))));
   } else out.push(el('p', { class: 'muted', text: 'Risk measures need at least a month of data.' }));
   return out;
 }
@@ -819,10 +851,9 @@ function dailyResults(p) {
   const at = Object.fromEntries(p.days.map((d, i) => [d, i]));
   const active = (i) => p.gains[i] !== 0 || p.returns[i] !== 0;
   const months = [...new Set(p.days.map((d) => d.slice(0, 7)))];
-  if (!(chosenDay in at)) chosenDay = p.days[p.days.length - 1];
-  let month = chosenDay.slice(0, 7);
-  const grid = el('div'), facts = el('div', { class: 'facts' }), movers = el('div'), result = el('p');
-  const heading = document.createTextNode(''), meaning = '“Price” is what you hold, in dollars; “US share” is the same company in the US.';
+  if (!(chosenDay in at)) chosenDay = null;
+  let month = (chosenDay || p.days[p.days.length - 1]).slice(0, 7);
+  const grid = el('div'), facts = el('div', { class: 'facts' }), cause = el('div');
   const pick = el('select', { 'aria-label': 'Month', onchange: (e) => { month = e.target.value; draw(); } }, [...months].reverse().map((m) => el('option', { value: m, text: monthName(m) })));
   const step = (n) => { month = months[months.indexOf(month) + n]; draw(); };
   const back = el('button', { class: 'quiet', text: '‹', 'aria-label': 'Previous month', onclick: () => step(-1) }), next = el('button', { class: 'quiet', text: '›', 'aria-label': 'Next month', onclick: () => step(1) });
@@ -847,7 +878,7 @@ function dailyResults(p) {
       if (!d) return el('td');
       const i = at[d], number = el('span', { class: 'date', text: +d.slice(8) });
       if (i == null || !active(i)) return el('td', {}, el('div', { class: 'day empty' }, number));
-      return el('td', {}, el('button', { class: 'day', style: tint(p.returns[i], 0.04), 'aria-pressed': String(d === chosenDay), onclick: () => { chosenDay = d; draw(); show(); },
+      return el('td', {}, el('button', { class: 'day', style: tint(p.returns[i], 0.04), 'aria-pressed': String(d === chosenDay), onclick: () => { chosenDay = d === chosenDay ? null : d; draw(); show(true); },
         'aria-label': `${shortDate(d)}: ${signed(p.gains[i], 2)}, ${signedPercent(p.returns[i], 2)}` },
       number, el('strong', { text: short(p.gains[i]) }), el('span', { class: 'pct', text: signedPercent(p.returns[i]) })));
     };
@@ -859,45 +890,34 @@ function dailyResults(p) {
       }))));
   }
 
-  async function show() {
-    const mine = ++dayRequest, i = at[chosenDay];
-    heading.data = `What moved it on ${shortDate(chosenDay)}`;
-    result.replaceChildren(change(p.gains[i], `${signed(p.gains[i], 2)} (${signedPercent(p.returns[i], 2)})`), ` in total.${narrow.matches ? '' : ` ${meaning}`}`);
-    movers.classList.add('busy');
+  async function show(tapped) {
+    const mine = ++dayRequest, day = chosenDay, i = at[day];
+    if (!day) { cause.replaceChildren(); return; }
+    cause.classList.add('busy');
     try {
-      const d = await api(`/api/day?${new URLSearchParams({ ...filters, day: chosenDay })}`);
-      if (mine !== dayRequest) return;
-      const did = (r) => [r.bought > 0.5 && `Bought ${money(r.bought)}`, r.sold > 0.5 && `sold ${money(r.sold)}`, r.income > 0.005 && `received ${cents(r.income)}`, r.income < -0.005 && `charged ${cents(-r.income)}`]
-        .filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
-      const rows = d.movers.filter((r) => Math.abs(r.gain) >= 0.005 || r.bought || r.sold);
-      movers.replaceChildren(rows.length ? table([
-        { name: 'Security', get: (r) => named(r.key), show: (r) => { const note = did(r); return state.assets[r.key] ? security(r.key, note || undefined) : el('span', {}, el('strong', { text: r.key }), el('span', { class: 'sub', text: note })); }, left: true },
-        { name: 'Price', get: (r) => r.change, show: (r) => (r.change == null ? '–' : change(r.change, signedPercent(r.change, 2))) },
-        { name: 'US share', get: (r) => r.us, show: (r) => (r.us == null ? '–' : change(r.us, signedPercent(r.us, 2))) },
-        { name: 'Result', get: (r) => r.gain, show: (r) => change(r.gain, signed(r.gain, 2)) }], rows, { brief: { title: (r) => (state.assets[r.key] ? named(r.key) : r.key), sub: (r) => did(r) || state.assets[r.key]?.name || '', value: 'Result',
-          note: (r) => (r.change == null ? '' : ['price ', change(r.change, signedPercent(r.change, 2))]), has: ['Security'] }, onrow: narrow.matches && ((r) => state.assets[r.key] && openAsset(r.key)) }) : el('p', { class: 'muted', text: 'Nothing moved.' }));
+      const d = await api(`/api/day?${new URLSearchParams({ ...filters, day })}`);
+      if (mine === dayRequest) cause.replaceChildren(whatMoved(day, p.gains[i], p.returns[i], d.movers));
     } catch (err) {
-      if (mine === dayRequest) movers.replaceChildren(el('div', { class: 'notice', text: err.message }));
+      if (mine === dayRequest) cause.replaceChildren(el('div', { class: 'notice', text: err.message }));
     } finally {
-      if (mine === dayRequest) movers.classList.remove('busy');
+      if (mine === dayRequest) cause.classList.remove('busy');
     }
+    if (tapped && mine === dayRequest) cause.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
   draw();
   show();
   return el('div', { class: 'columns wide-left' },
-    card('Daily results', 'What you gained or lost each day, in dollars, not counting money you added or took out. Stronger colours are larger percentages. Select a day to see what caused it.',
-      [el('div', { class: 'chart-top' }, el('div', { class: 'month' }, back, pick, next), facts), grid]),
-    el('section', { class: 'card' }, el('div', { class: 'card-head' }, el('div', {}, el('h2', {}, heading, narrow.matches && help('What moved it', meaning)), result)), movers));
+    card('Daily results', 'Select a day to see what caused it.', [el('div', { class: 'chart-top' }, el('div', { class: 'month' }, back, pick, next), facts), grid], null,
+      ['What you gained or lost each day, in dollars, not counting money you added or took out. Stronger colours are larger percentages.']),
+    el('div', {}, cause, card('Monthly returns', 'Time-weighted, in dollars.', monthGrid(p.monthly))));
 }
 
-function heatmap(years) {
-  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const values = Object.values(years).flatMap((y) => y.months).filter((v) => v != null);
-  const top = Math.max(0.05, ...values.map(Math.abs));
-  const cell = (v, plain) => el('td', { text: v == null ? '' : signedPercent(v), style: v == null || plain ? '' : tint(v, top) });
-  return el('div', { class: 'table' }, el('table', { class: 'heat' },
-    el('thead', {}, el('tr', {}, el('th', { text: 'Year' }), names.map((n) => el('th', { text: n })), el('th', { text: 'Total' }))),
-    el('tbody', {}, Object.entries(years).map(([year, y]) => el('tr', {}, el('td', { text: year }), y.months.map((v) => cell(v)), cell(y.total, true))))));
+// Each year is a block of twelve months, the latest first, so that nothing is out of sight on a phone
+function monthGrid(years) {
+  const top = Math.max(0.05, ...Object.values(years).flatMap((y) => y.months).map((v) => Math.abs(v ?? 0)));
+  return el('div', {}, Object.entries(years).reverse().flatMap(([year, y]) => [
+    el('div', { class: 'year' }, el('strong', { text: year }), y.total != null && change(y.total, signedPercent(y.total))),
+    el('ul', { class: 'months' }, y.months.map((v, i) => el('li', { class: v == null && 'none', style: v != null && tint(v, top) }, el('span', { text: MONTH_NAMES[i].slice(0, 3) }), el('strong', { text: v == null ? '' : signedPercent(v) }))))]));
 }
 
 // ── Activity ────────────────────────────────────────────────────────────────
@@ -929,9 +949,11 @@ function monthlyCard(later, title, note, groups, colors, format = money, { sum =
   return card(title, note, [totals, chart], () => table([{ name: 'Month', get: (r) => r.l, left: true }, ...series.map((s) => ({ name: s.name, get: (r) => s.values[r.i], show: (r) => format(s.values[r.i]) }))], data.labels.map((l, i) => ({ l, i })), { sort: 'Month' }));
 }
 
-function activity(later) {
-  const s = state.stats, out = [myFigures()];
-  const income = (test) => state.income.filter((i) => test(i.label));
+const activity = (later) => [el('div', { class: 'filters' }, partPick()), ...filterRow(ranges()), ...{ Trading: trading, Money: moneyInAndOut, History: tradeHistory }[part.activity](later)];
+const trading = () => [myFigures(), neverSold(), hindsight()];
+
+function moneyInAndOut(later) {
+  const out = [], income = (test) => state.income.filter((i) => test(i.label));
   const payers = {};
   income((l) => l === 'Dividend' || l === 'Coupon').forEach((i) => { if (i.asset) payers[i.asset] = (payers[i.asset] || 0) + i.usd; });
   const topPayer = Object.entries(payers).sort((a, b) => b[1] - a[1])[0];
@@ -943,7 +965,11 @@ function activity(later) {
     const brought = state.carried.filter((c) => c.moved >= state.performance.days[0]).reduce((t, c) => t + c.cost, 0);
     out.push(monthlyCard(later, 'Deposits and withdrawals', 'Money in and out of IEB. Holdings moved from another broker aren’t counted.', { Deposits: state.deposits.filter((d) => d.usd > 0), Withdrawals: state.deposits.filter((d) => d.usd < 0) }, MOVED, money, { sum: 'Net', more: brought ? [{ name: 'Also brought from Balanz, at cost', total: money(brought) }] : [] }));
   }
-  out.push(neverSold(), hindsight());
+  return out;
+}
+
+function tradeHistory() {
+  const s = state.stats, out = [];
   const facts = (...pairs) => el('div', { class: 'facts', style: 'margin-bottom:10px' }, pairs.map(([k, v]) => el('span', {}, `${k} `, el('strong', {}, v))));
   const count = (n, word) => `${mask(n)} ${word}${n === 1 ? '' : 's'}`;
   out.push(card('Closed trades', 'Each side in dollars at the rate of its own day. Costs are already deducted.', [s && facts(['Total cost', money(s.cost)], ['Total proceeds', money(s.proceeds)], ['Total result', change(s.realised, `${signed(s.realised)} (${signedPercent(s.realised / s.cost)})`)]), table([
@@ -961,7 +987,7 @@ function activity(later) {
     { name: 'Price', get: (r) => r.price, show: (r) => cents(r.price) }, { name: 'Amount', get: (r) => r.usd, show: (r) => cents(r.usd) }, { name: 'Costs', get: (r) => r.fee, show: (r) => cents(r.fee) },
     { name: 'ARS per USD', get: (r) => r.rate, show: (r) => mask(r.rate.toLocaleString('en-US', { maximumFractionDigits: 1 })) }, { name: 'Broker', get: (r) => r.broker, left: true },
   ], state.trades, { sort: 'Date', tall: true, onrow: narrow.matches && ((r) => openAsset(r.asset)), brief: { title: (r) => named(r.asset), sub: (r) => `${r.side} · ${shortDate(r.day)} · ${units(r.qty)} units`, value: 'Amount',
-    note: (r) => `at ${cents(r.price)}`, has: ['Date', 'Type', 'Security', 'Units'] } })]));
+    note: (r) => `at ${cents(r.price)}`, has: ['Date', 'Type', 'Security', 'Units'] } })]), broughtFromBalanz());
   return out;
 }
 
@@ -984,13 +1010,14 @@ function brokerCosts() {
     ...kinds.map((k) => [k === 'Bond' ? 'Fees on bonds' : `Fees: ${k.toLowerCase()}`, (b) => (b.trades[k] ? cents(b.trades[k].fees) : none('–'))]),
     ...labels.map((l) => [names[l] || l, label(l)])];
   const line = (tag, name, cell) => el('tr', {}, el(tag, { class: 'left', text: name }), brokers.map((b) => el(tag, {}, cell(b))));
-  return card(title, `${brokers.length > 1 ? 'Your two brokers compared: every trade and charge at each one' : 'Every trade and charge'} ${period()}, in dollars at each day’s rate.`, el('div', { class: 'columns', style: 'margin:0' },
-    el('div', {}, el('h3', { text: 'Trading fee per $100 of stocks or CEDEARs', style: 'margin-bottom:8px' }),
+  const main = el('div', {}, el('h3', { text: 'Trading fee per $100 of stocks or CEDEARs', style: 'margin-bottom:8px' }),
       traded.length ? bars(traded.map((b) => ({ name: b.broker, value: shares(b).rate * 100, color: PAID[0], note: `${percent(shares(b).rate, 3)} of the amount` })), { format: cents }) : el('p', { class: 'muted', text: 'No trades in this period.' }),
-      saving && el('p', { style: 'margin-top:12px' }, `Your ${saving.broker} trades would have cost ${money(saving.would)} at ${saving.at}’s rate. You paid ${money(saving.paid)}${saving.monthly ? ` plus ${money(saving.monthly)} in monthly fees` : ''}, so you ${saving.would < saving.paid + saving.monthly ? 'spent' : 'saved'} about `, el('strong', { text: money(Math.abs(saving.would - saving.paid - saving.monthly)) }), saving.would < saving.paid + saving.monthly ? ' more.' : '.'),
-      el('p', { class: 'muted small', style: 'margin-top:8px', text: [brokers.some((b) => b.broker === 'Balanz') && 'Balanz charges a commission on every trade.', brokers.some((b) => b.broker === 'IEB') && 'IEB charges no commission: each trade pays only market rights and VAT, and there’s a fixed fee in the months you trade.', 'Funds have no listed fee; theirs is normally taken out of the price.'].filter(Boolean).join(' ') })),
-    el('div', { class: 'table side-by-side' }, el('table', {}, el('thead', {}, line('th', '', (b) => b.broker)),
-      el('tbody', {}, rows.map(([name, cell]) => line('td', name, cell)), el('tr', {}, el('td', { class: 'left' }, el('strong', { text: 'Total' })), brokers.map((b) => el('td', {}, el('strong', { text: cents(b.total) })))))))));
+      saving && el('p', { style: 'margin-top:12px' }, `Your ${saving.broker} trades would have cost ${money(saving.would)} at ${saving.at}’s rate. You paid ${money(saving.paid)}${saving.monthly ? ` plus ${money(saving.monthly)} in monthly fees` : ''}, so you ${saving.would < saving.paid + saving.monthly ? 'spent' : 'saved'} about `, el('strong', { text: money(Math.abs(saving.would - saving.paid - saving.monthly)) }), saving.would < saving.paid + saving.monthly ? ' more.' : '.'));
+  const detail = el('div', { class: 'table side-by-side' }, el('table', {}, el('thead', {}, line('th', '', (b) => b.broker)),
+    el('tbody', {}, rows.map(([name, cell]) => line('td', name, cell)), el('tr', {}, el('td', { class: 'left' }, el('strong', { text: 'Total' })), brokers.map((b) => el('td', {}, el('strong', { text: cents(b.total) })))))));
+  return card(title, `${brokers.length > 1 ? 'Your two brokers compared: every trade and charge at each one' : 'Every trade and charge'} ${period()}, in dollars at each day’s rate.`,
+    narrow.matches ? main : el('div', { class: 'columns', style: 'margin:0' }, main, detail), narrow.matches && (() => detail),
+    [brokers.some((b) => b.broker === 'Balanz') && 'Balanz charges a commission on every trade.', brokers.some((b) => b.broker === 'IEB') && 'IEB charges no commission: each trade pays only market rights and VAT, and there’s a fixed fee in the months you trade.', 'Funds have no listed fee; theirs is normally taken out of the price.'].filter(Boolean));
 }
 
 // All the buying and selling in one number: what was made, against having sold nothing
@@ -1021,15 +1048,13 @@ function hindsight() {
   const sums = {};
   known.forEach((r) => { sums[r.asset] = (sums[r.asset] || 0) + r.saved; });
   const ranked = Object.entries(sums).sort((a, b) => b[1] - a[1]);
-  const shown = [...ranked.filter(([, v]) => v > 0).slice(0, 6), ...ranked.filter(([, v]) => v < 0).slice(-6)];
   const verdict = (v) => (v == null ? el('span', { class: 'muted', text: 'Price not confirmed' }) : change(v, `${v < 0 ? 'Missed' : 'Saved'} ${cents(Math.abs(v))}`));
   return card(title, `What each sale brought in, against what the same units would be worth on ${day}. This isn’t extra profit, because the money from a sale can be earning elsewhere. Dividends paid since the sale aren’t counted.`, [
     el('div', { class: 'facts', style: 'margin-bottom:12px' },
       el('span', {}, 'Good calls so far ', el('strong', { text: `${mask(good)} of ${mask(known.length)}` })),
       el('span', {}, total < 0 ? 'Missed overall ' : 'Saved overall ', el('strong', {}, change(total, money(Math.abs(total)))))),
-    bars(shown.map(([key, v]) => ({ name: named(key), value: v, note: `${state.assets[key].name}: ${v < 0 ? 'missed' : 'saved'} ${cents(Math.abs(v))} by selling`, onclick: () => openAsset(key) })), { format: (v) => signed(v), signed: true }),
-    el('h3', { text: 'Sale by sale', style: 'margin:18px 0 4px' }),
-    table([
+    bars(biggest(ranked, 1).map(([key, v]) => ({ name: named(key), value: v, note: `${state.assets[key].name}: ${v < 0 ? 'missed' : 'saved'} ${cents(Math.abs(v))} by selling`, onclick: () => openAsset(key) })), { format: (v) => signed(v), signed: true })],
+  () => el('div', {}, el('h3', { text: 'Sale by sale', style: 'margin-bottom:4px' }), table([
       { name: 'Security', get: (r) => named(r.asset), show: (r) => security(r.asset), left: true },
       { name: 'Sold', get: (r) => r.sold, show: (r) => shortDate(r.sold) },
       { name: 'Units', get: (r) => r.qty, show: (r) => (Math.abs(r.units_now - r.qty) < 0.001 ? units(r.qty) : el('span', {}, units(r.qty), el('span', { class: 'sub', text: `${units(r.units_now)} after the split` }))) },
@@ -1038,7 +1063,7 @@ function hindsight() {
       { name: 'Since then', get: (r) => r.worth && r.worth / r.proceeds - 1, show: (r) => (r.worth == null ? '–' : signedPercent(r.worth / r.proceeds - 1)) },
       { name: 'By selling', get: (r) => r.saved, show: (r) => verdict(r.saved) },
     ], state.hindsight, { sort: 'By selling', tall: true, onrow: narrow.matches && ((r) => openAsset(r.asset)), brief: { title: (r) => named(r.asset), sub: (r) => `Sold ${shortDate(r.sold)} · ${units(r.qty)} units`, value: 'By selling',
-      note: (r) => (r.worth == null ? '' : `price ${signedPercent(r.worth / r.proceeds - 1)} since`), has: ['Security', 'Sold', 'Units'] } })]);
+      note: (r) => (r.worth == null ? '' : `price ${signedPercent(r.worth / r.proceeds - 1)} since`), has: ['Security', 'Sold', 'Units'] } })));
 }
 
 // ── Data ────────────────────────────────────────────────────────────────────
@@ -1099,19 +1124,27 @@ document.addEventListener('visibilitychange', () => {
   render();
 });
 
+// Long text that's rarely needed: one line, which opens on a tap. What's open stays open when the page is drawn again
+const folds = {};
+function fold(title, line, body, open = false) {
+  const node = el('details', { class: 'card fold', open: folds[title] ?? open }, el('summary', { onclick: () => { folds[title] = !node.open; } }, el('div', {}, el('h2', { text: title }), el('p', {}, line))), body);
+  return node;
+}
+
 function data() {
+  const wrong = state.checks.filter((c) => !c.ok), all = mask(state.checks.length);
   return [...messageList(), ...brokersData(), dropZone(), touch.matches && privacy(),
     state.problems.length > 0 && card('Worth reviewing', null, el('ul', { class: 'list' }, state.problems.map((p) => el('li', { text: maskText(p) })))),
-    card('Checks', 'What the tracker worked out, compared with everything your brokers’ files print.', el('ul', { class: 'list' }, state.checks.map((c) => el('li', {},
-      el('span', {}, el('strong', { class: c.ok ? 'up' : 'down', text: c.ok ? '✓ ' : '✗ ' }), c.name), el('span', { class: 'muted', text: maskText(c.detail) }))))),
-    card('How it’s calculated', null, el('ul', { class: 'list' }, [
+    fold('Checks', wrong.length ? el('span', { class: 'down', text: `✗ ${mask(wrong.length)} of ${all} didn’t pass` }) : [el('span', { class: 'up', text: '✓ ' }), `All ${all} passed. What’s here matches your brokers’ files.`], el('ul', { class: 'list' }, [...wrong, ...state.checks.filter((c) => c.ok)].map((c) => el('li', {},
+      el('span', {}, el('strong', { class: c.ok ? 'up' : 'down', text: c.ok ? '✓ ' : '✗ ' }), c.name), el('span', { class: 'muted', text: maskText(c.detail) })))), wrong.length > 0),
+    fold('How it’s calculated', state.prices_updated ? `Prices updated ${new Date(state.prices_updated).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Returns, exchange rates, sales and prices', el('ul', { class: 'list' }, [
       'Everything is in dollars. Each purchase, sale, dividend and cost is converted at the rate of the day it happened, and each day’s value at that day’s rate.',
       'Returns measure money while it’s invested. Cash waiting between a sale and the next purchase doesn’t count, so holding cash neither helps nor hurts the percentage.',
       state.brokers.includes('IEB') && 'Money put in is counted in dollars on the day you invested it, so it can differ a little from your deposits.',
       state.moved && `Holdings moved from Balanz to IEB count at IEB from the day you bought them at Balanz, at the price you paid. The move isn’t a sale.${state.all_moved ? ' “Closed at Balanz” has only what you both bought and sold there.' : ''}`,
       'Sales use the oldest purchase first (FIFO). Funds have no public quotes here, so they’re valued between the prices you paid and received. Bonds without a price history use today’s price too.',
       'The comparison with the S&P 500 puts your new money into the index on the days you invested it and never sells, with dividends reinvested. For a single ticker, the money leaves the index when you sold.',
-      `Prices come from Yahoo Finance and data912, exchange rates from ArgentinaDatos.${state.prices_updated ? ` Last updated ${new Date(state.prices_updated).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}.` : ''}`,
+      'Prices come from Yahoo Finance and data912, exchange rates from ArgentinaDatos.',
     ].filter(Boolean).map((t) => el('li', { text: t }))))];
 }
 
@@ -1142,7 +1175,7 @@ async function importFiles(files, text, busy = 'Reading files and looking up pri
 
 // ── Every ticker ever traded ────────────────────────────────────────────────
 let search = '';
-function tickers() {
+function allTickers() {
   const cards = el('div');
   const columns = [
     { name: 'Security', get: (r) => named(r.key), show: (r) => security(r.key), left: true },
@@ -1157,7 +1190,7 @@ function tickers() {
     const wanted = search.trim().toLowerCase();
     const found = state.tickers.filter((r) => `${named(r.key)} ${state.assets[r.key].name}`.toLowerCase().includes(wanted));
     const funds = found.filter((r) => r.type === 'Fund'), rest = found.filter((r) => r.type !== 'Fund');
-    const options = { sort: 'Last trade', onrow: (r) => openAsset(r.key), brief: { title: (r) => named(r.key), sub: (r) => `${r.held > 0.02 ? `${units(r.held)} held` : 'Sold'} · last trade ${shortDate(r.last)}`, value: 'Result',
+    const options = { sort: 'Last trade', first: 20, onrow: (r) => openAsset(r.key), brief: { title: (r) => named(r.key), sub: (r) => `${r.held > 0.02 ? `${units(r.held)} held` : 'Sold'} · last trade ${shortDate(r.last)}`, value: 'Result',
       note: () => 'result', has: ['Security', 'Now', 'Last trade'] } };
     cards.replaceChildren(...[
       rest.length > 0 && card('Stocks, CEDEARs and bonds', `Everything you’ve traded${both() ? ' at both brokers' : ''}, sold or not. Select one to see its chart and every purchase and sale. The result includes dividends and, if you still hold it, today’s value.`, [
@@ -1167,7 +1200,7 @@ function tickers() {
       !found.length && el('p', { class: 'muted', text: 'No ticker matches.' })].filter(Boolean));
   };
   draw();
-  return [el('div', { class: 'filters' }, el('input', { type: 'search', class: 'search', placeholder: 'Find a ticker or company', 'aria-label': 'Find a ticker or company', value: search, oninput: (e) => { search = e.target.value; draw(); } }), rateMenu()), cards];
+  return [el('div', { class: 'filters' }, partPick(), el('input', { type: 'search', class: 'search', placeholder: 'Find a ticker or company', 'aria-label': 'Find a ticker or company', value: search, oninput: (e) => { search = e.target.value; draw(); } }), rateMenu()), cards];
 }
 
 // ── One security ────────────────────────────────────────────────────────────
@@ -1309,8 +1342,12 @@ function hideOrShow() {
   render();
   $('hide').focus({ preventScroll: true });  // it's a new button by now
 }
-const beside = (step) => (state?.empty ? null : Object.keys(TABS)[Object.keys(TABS).indexOf(tab()) + step]);
-gestures($('main'), $('pull'), { has: (step) => !!beside(step), move: (step) => go(beside(step)),
+const beside = (step) => (state?.empty ? null : SCREENS[SCREENS.findIndex(([key, name]) => key === tab() && (!name || name === part[key])) + step]);
+gestures($('main'), $('pull'), { has: (step) => !!beside(step), move: (step) => {
+  const [key, name] = beside(step);
+  if (name) part[key] = name;
+  return key === tab() ? moved() : go(key);
+},
   canPull: () => !!state?.files.length && !$('refresh').disabled, pull: () => $('refresh').click() });
 narrow.addEventListener('change', () => { if (state) render(); });  // tables change shape
 // Files can be dropped anywhere on the page

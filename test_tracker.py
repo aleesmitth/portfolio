@@ -577,6 +577,12 @@ class Hindsight(Case):
         for day, gain in zip(p.days, gains):
             self.assertAlmostEqual(sum(m["gain"] for m in p.movers(day)), gain)
         self.assertAlmostEqual(p.movers(p.days[1])[0]["change"], 11.5 / 11 - 1)
+        self.addCleanup(app.STORE.__init__)  # Overview opens with those of the last day, the same as selecting it in the calendar
+        app.STORE.ledger, app.STORE.markets, app.STORE.portfolios = p.ledger, {"ccl": p.market}, {}
+        with mock.patch.object(app.STORE, "files", return_value=[]):
+            last = app.state({})["day"]
+        self.assertEqual(last["movers"], app.day_detail({"day": last["date"].isoformat()})["movers"])
+        self.assertAlmostEqual(sum(m["gain"] for m in last["movers"]), last["gain"])
 
     def test_us_share_move_skips_splits_and_days_without_a_quote(self):
         p, _ = self.sold({"ba:MSFT": {"2026-03-02": 10000, "2026-03-04": 12000, "2026-03-10": 12000},

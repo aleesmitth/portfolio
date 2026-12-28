@@ -32,6 +32,8 @@ companies report earnings come from the web version's page, in one list for ever
 - **`Gastos` on Balanz dividends counts as a cost**, as its file says, even though on some it's about as much as the dividend itself and Balanz publishes a much lower fee.
 - **The gear** at the top chooses the cards with figures at the top of each section, and their order, out
   of about 50. Each device keeps its own choice.
+- **Two sections are in parts.** Holdings has what you hold now and every ticker you've ever traded. Activity has how your trading went, the money that came in and out, and the history of trades.
+- **"What moved it"** is what each investment added or took on the last day. In Performance, selecting a day in the calendar shows the same for that day.
 - **A ticker's own window** shows everything done in it at both brokers, even while you're looking at only one. Its chart goes back as far as Yahoo Finance does. Before your first trade a CEDEAR's line follows the US share price, converted to CEDEAR units, and prices from before a split are shown in today's units.
 - **"US share"** beside each trade of a CEDEAR is where the US share was when you traded, with that day's close below. Brokers' files don't give the hour, so it's worked out from your CEDEAR price and that day's hourly quotes of both; against real 5-minute prices it was typically 0.14% off, and within 0.5% nine times in ten. Only the close is shown when that can't work: a price from the first moments of the day, before the CEDEAR caught up, or a trade paid in dollars. Both are adjusted for later splits, as charting sites do.
 - **"US break-even"** is the US share price at which your CEDEARs would be worth what they cost, purchase costs included. It assumes the CEDEAR follows the share from today's prices and exchange rate, and leaves out the cost of selling. **"What if the price moves?"** makes the same assumption.
@@ -68,9 +70,9 @@ The page moves to a new version by itself when it's opened or brought back to th
 the loading screen and the Share option belong to the phone: it updates them days later, or on
 installing again.
 
-On a phone it works like an app: swipe to change section, pull down to update prices, and go back to
-close a ticker or return to Overview. It opens with the figures from last time, kept on the device,
-and updates them a few seconds later. Data has an option to start with the numbers hidden. On Android,
+On a phone it works like an app: swipe to go through the sections and their parts, pull down to
+update prices, and go back to close a ticker or return to Overview. It opens with the figures from
+last time, kept on the device, and updates them a few seconds later. Data has an option to start with the numbers hidden. On Android,
 a statement can be added from any other app with its Share button, choosing Portfolio.
 
 Yahoo Finance refuses web pages, so a GitHub job (`.github/workflows/web.yml`) downloads its

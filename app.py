@@ -209,7 +209,7 @@ def state(query):
         "held": still_held(everything),
         "as_of": p.as_of, "prices_updated": quotes.updated, "rate": quotes.fx.at(p.as_of), "first_day": p.days[0],
         "total": p.total[-1] + cash, "invested_value": p.total[-1], "cash": cash,
-        "day": {"pct": day_return, "gain": perf["gains"][-1], "date": p.days[-1]},
+        "day": {"pct": day_return, "gain": perf["gains"][-1], "date": p.days[-1], "movers": p.movers(p.days[-1])},
         "performance": perf, "holdings": p.holdings(), "contributions": p.contributions(start),
         "carried": carried(p, ledger), "tickers": tickers(everything, ledger), "closed": closed, "hindsight": p.with_hindsight(closed), "stats": trade_stats(closed),
         "never_sold": p.never_sold(start), "broker_costs": everything.broker_costs(start),
