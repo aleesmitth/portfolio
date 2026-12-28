@@ -29,6 +29,7 @@ companies report earnings come from the web version's page, in one list for ever
 - **Overview's return chart** shows the S&P 500, and the Nasdaq 100 if you ask for it: the names above the chart show and hide each line. Charts of a single ticker work the same way. Each device remembers it.
 - **The % under Profit** is on the money you put in: today's value, cash included, less the profit. The "Your profit over time" chart gives the same % for any day, and can be drawn in % so that old gains are as visible as today's.
 - **Returns cover invested money only**, not idle cash.
+- **CAGR**, in Performance, is the return since your first purchase as a rate per year, worked out the same way for you and for the S&P 500. "Yearly return" is another measure: it also counts when you added money, and how much.
 - **`Gastos` on Balanz dividends counts as a cost**, as its file says, even though on some it's about as much as the dividend itself and Balanz publishes a much lower fee.
 - **The gear** at the top chooses the cards with figures at the top of each section, and their order, out
   of about 50. Each device keeps its own choice.

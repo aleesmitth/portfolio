@@ -818,11 +818,11 @@ function broughtFromBalanz() {
 
 // ── Performance ─────────────────────────────────────────────────────────────
 function performance(later) {
-  const p = state.performance, r = p.risk, out = [...filterRow(el('span', { class: 'when muted small', text: `Since ${shortDate(state.first_day)}` })), myFigures(), dailyResults(p)];
+  const p = state.performance, r = p.risk, sp = p.benchmarks['S&P 500'], out = [...filterRow(el('span', { class: 'when muted small', text: `Since ${shortDate(state.first_day)}` })), myFigures(), dailyResults(p)];
   const fall = el('div', { class: 'chart' }), row = (name, value, note) => el('div', { class: 'metric' }, el('span', { text: name }), el('strong', { text: value }), el('p', { text: note }));
   out.push(el('div', { class: 'columns even' }, r && card('Returns', null, [
     row('Return since you started', signedPercent(p.twr), 'Time-weighted (TWR): the measure used to compare with funds and indexes.'),
-    row('The same, per year', p.annualised == null ? '–' : signedPercent(p.annualised), 'Shown once there’s a year of data.'),
+    row('CAGR', signedPercent(p.annualised), p.annualised == null ? 'The return above as one steady rate per year. Shown once there’s a year of data.' : `The return above as one steady rate per year.${sp ? ` The S&P 500’s: ${signedPercent(sp.annualised)}.` : ''}`),
     row('Yearly return on your money', signedPercent(p.xirr), 'XIRR: also reflects how much you had invested at each moment.'),
     row('Best day', `${signedPercent(r.best_day[0])}`, shortDate(r.best_day[1])),
     row('Worst day', `${signedPercent(r.worst_day[0])}`, shortDate(r.worst_day[1]))]),

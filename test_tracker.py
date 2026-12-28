@@ -671,6 +671,17 @@ class Returns(Case):
         r = self.portfolio([file], {days[0].isoformat(): 1000}, {"MSFT": prices}).performance()
         self.assertAlmostEqual(r["twr"], 0.59, places=6)
         self.assertAlmostEqual(r["profit"], 5.9)
+        self.assertIsNone(r["annualised"])  # two months say nothing about a year
+
+    def test_cagr_is_the_return_per_year_for_you_and_the_index(self):
+        first, last = date(2024, 1, 2), date(2026, 1, 2)
+        ledger = importers.load([self.balanz_file(balanz(10, first.isoformat(), last.isoformat(), 1000, 1440))])
+        raw = {"fx:ccl": {first.isoformat(): 1000}, "ba:MSFT": {first.isoformat(): 1000, last.isoformat(): 1440},
+               "bench:SPY": {first.isoformat(): 500, last.isoformat(): 605}}
+        with mock.patch.object(market, "read_cache", return_value={"raw": raw}):
+            r = Portfolio(ledger, market.Market(ledger)).performance()
+        self.assertAlmostEqual(r["annualised"], 0.2, places=3)  # 44% in two years
+        self.assertAlmostEqual(r["benchmarks"]["S&P 500"]["annualised"], 0.1, places=3)  # 21%
 
     def test_closed_trades_count_everything_but_win_rate_leaves_out_cash_moves(self):
         row = lambda kind, held, cost, proceeds: {"type": kind, "bought": date(2025, 1, 1), "sold": date(2025, 1, 1 + held), "held_days": held, "cost": cost, "proceeds": proceeds, "pnl": proceeds - cost}

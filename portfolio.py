@@ -302,6 +302,7 @@ class Portfolio:
         # The average amount at work, which is what the profit was earned on
         at_work = [t for t in total[span] if t > 1]
         years = max((days[-1] - days[first]).days, 1) / 365.25
+        per_year = lambda grown: (1 + grown) ** (1 / years) - 1 if years >= 1 and grown > -1 else None  # CAGR
 
         benchmarks = {}
         for name, series in self.market.benchmarks.items():
@@ -323,7 +324,7 @@ class Portfolio:
                 if net > added:
                     kept += (net - added) / series.at(days[i])
                     added = net
-            benchmarks[name] = {"index": line, "returns": daily, "twr": line[-1], "profit": alternative,
+            benchmarks[name] = {"index": line, "returns": daily, "twr": line[-1], "annualised": per_year(line[-1]), "profit": alternative,
                                 "kept": kept * series.at(days[-1]) - opening - added}
 
         invested, running = [], 0.0
@@ -344,7 +345,7 @@ class Portfolio:
             "invested": [v + c for v, c in zip(invested[span], cash)], "index": index, "returns": returns, "gains": gains,
             "opening": opening, "profit": profit, "put_in": put_in if put_in > 1 else None, "income": income, "charges": charges, "fees": fees,
             "price_gain": profit - income + charges + fees, "twr": index[-1], "years": years,
-            "annualised": (1 + index[-1]) ** (1 / years) - 1 if years >= 1 and index[-1] > -1 else None,
+            "annualised": per_year(index[-1]),
             "xirr": rate, "average": mean(at_work) if at_work else 0.0, "benchmarks": benchmarks,
             "drawdown": drawdown(index), "risk": self._risk(days[span], returns, index, benchmarks),
             "monthly": monthly(days[span], returns)}

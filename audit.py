@@ -654,12 +654,17 @@ def audit_view(view, rate, period):
     c.done()
 
     c = Check(where, "S&P 500 and Nasdaq comparison")
+    span = (calendar[-1] - calendar[begin]).days / 365.25
     for name, symbol in (("S&P 500", "SPY"), ("Nasdaq 100", "QQQ")):
         line = Line(cache[f"bench:{symbol}"])
         base = line(calendar[begin - 1] if begin else calendar[begin])
         shares = opening / base + sum((a - b) / line(calendar[i]) for i, _, a, b in late(flows))
         b = perf["benchmarks"][name]
         c.same(f"{name} return", b["twr"], line(calendar[-1]) / base - 1, 1e-6)
+        for whose, rate, grown in ((name, b["annualised"], line(calendar[-1]) / base), ("your", perf["annualised"], growth)):
+            c.same(f"{whose} CAGR is shown from a year on", rate is not None, span >= 1)
+            if rate is not None:
+                c.same(f"{whose} CAGR, compounded over the period, gives the return", (1 + rate) ** span, grown, 1e-5)
         c.same(f"{name} with the same money", b["profit"], shares * line(calendar[-1]) - opening - put + took, 0.02)
         # Never selling: only what takes the money added past its highest point so far is new
         added = list(accumulate(sum(f[2] - f[3] for f in flows if f[0] == i) for i in range(begin, len(calendar))))
