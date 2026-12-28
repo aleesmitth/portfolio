@@ -148,11 +148,9 @@ function setFilter(name, value) {
 // With a mouse, back is the browser's: through every section seen
 let shown = '';
 const places = {};  // how far down each screen was
+const toTop = () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 function go(key) {
-  if (key === tab()) {
-    if (touch.matches) scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-    return null;
-  }
+  if (key === tab()) return toTop();
   if (touch.matches && key === 'overview' && history.state?.above) {
     history.back();
     return new Promise((done) => addEventListener('popstate', done, { once: true }));
@@ -1315,6 +1313,7 @@ async function openAsset(key) {
   }
 }
 
+$('where').onclick = toTop;
 $('preferences').onclick = openPreferences;
 $('refresh').onclick = async () => {
   refreshing = true;

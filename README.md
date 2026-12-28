@@ -73,10 +73,10 @@ the loading screen and the Share option belong to the phone: it updates them day
 installing again.
 
 On a phone it works like an app: swipe to go through the sections and their parts, pull down to
-update prices, and go back to close a ticker or return to Overview. It opens with the figures from
-last time, kept on the device, and updates them a few seconds later. The eye beside the total hides
-every number, and stays as you left it. On Android, a statement can be added from any other app with
-its Share button, choosing Portfolio.
+update prices, tap the title to go to the top, and go back to close a ticker or return to Overview.
+It opens with the figures from last time, kept on the device, and updates them a few seconds later.
+The eye beside the total hides every number, and stays as you left it. On Android, a statement can
+be added from any other app with its Share button, choosing Portfolio.
 
 Yahoo Finance refuses web pages, so a GitHub job (`.github/workflows/web.yml`) downloads its
 prices every half hour while the markets trade, and publishes them with the page. Each download
