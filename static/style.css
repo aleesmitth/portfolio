@@ -53,7 +53,7 @@ main.busy { opacity: .5; }
   .pinned { position: sticky; top: 58px; z-index: 3; background: var(--page); --side: 24px; margin: -8px calc(-1 * var(--side)) 12px; padding: 8px var(--side); }
   .pinned::after { content: ""; position: absolute; inset: 100% 0 auto; height: 10px; background: linear-gradient(var(--page), transparent); pointer-events: none; }
 }
-@media (max-width: 560px) { .pinned { --side: 14px; } }
+@media (max-width: 560px) { .pinned { --side: 14px; } .pinned:has(.search) { top: 14px; } } /* the names of the parts go under the title, and the search stays */
 /* The parts of a section, as names rather than buttons so that they don't look like one more filter */
 .parts { display: flex; gap: 24px; margin-right: 12px; } .parts button { padding: 7px 0 5px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-2); font-size: 15px; font-weight: 600; } .parts button[aria-pressed=true] { color: var(--ink); border-color: var(--s1); }
 .filters:has(> .parts):has(+ .filters) { margin-bottom: 18px; }
@@ -195,7 +195,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 @media (max-width: 560px) {
   .filters { gap: 6px 8px; } .others { display: none; } .filters .more { display: grid; margin-right: -8px; } .filters .more.on { color: var(--s1); } .unusual { display: block; margin: -12px 0 16px; }
   .months li { padding: 4px 0 5px; text-align: center; } .months strong { font-size: clamp(10.5px, 3.05vw, 12.5px); }
-  .still { margin: -8px 0 6px; } .filters .segments, .filters .when { flex: 1; } .filters:has(> .parts) { margin-top: -8px; } .parts { flex: 1 0 auto; margin: 0; } .parts button { height: 44px; padding: 2px 0 0; } .filters:has(.search) .parts { flex-basis: 100%; } .segments button { padding-block: 7px; } .filters .segments button { flex: 1; padding-inline: 4px; } .search { flex: 1 1 0; min-width: 0; padding-block: 9px; } .filters select { padding-block: 9px; }
+  .pinned:has(> .parts, > .when) { margin-block: -8px 6px; padding-block: 0; } .pinned:has(> .parts, > .when) + .unusual { margin-top: 0; } .filters .segments, .filters .when { flex: 1; } .filters:has(> .parts) { margin-top: -8px; } .parts { flex: 1 0 auto; margin: 0; } .parts button { height: 44px; padding: 2px 0 0; } .filters:has(.search) .parts { flex-basis: 100%; } .segments button { padding-block: 7px; } .filters .segments button { flex: 1; padding-inline: 4px; } .search { flex: 1 1 0; min-width: 0; padding-block: 9px; } .filters select { padding-block: 9px; }
   th { white-space: normal; vertical-align: bottom; }
   .hero { gap: 5px; margin-bottom: 14px; } .old { margin: -6px 0 14px; } .hero .small div { display: inline; } .hero .small div + div::before { content: " · "; } .hero .small div:nth-child(3) { display: none; }
   .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-bottom: 14px; background: var(--grid); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }

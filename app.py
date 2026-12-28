@@ -145,10 +145,7 @@ def choose(value, allowed, default):
 def view(query, ledger):
     """IEB, Balanz, or both. With one broker there's no choice."""
     brokers = {s["broker"] for s in ledger.sources}
-    if len(brokers) < 2:
-        return ALL
-    whole = STORE.portfolio(choose(query.get("fx"), market.FX_SERIES, "ccl"))
-    return choose(query.get("broker"), {ALL, *brokers}, importers.IEB if all_moved(whole) else ALL)
+    return choose(query.get("broker"), {ALL, *brokers}, ALL) if len(brokers) > 1 else ALL
 
 
 def still_held(whole):

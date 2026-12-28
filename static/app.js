@@ -50,7 +50,7 @@ const ICONS = {
 };
 ICONS.closed = `${ICONS.eye}<path d="M4 3.5l16 17"/>`;
 const saved = (() => { try { return JSON.parse(localStorage.getItem('view')) || {}; } catch { return {}; } })();
-const filters = { range: 'ALL', broker: '', scope: 'all', fx: 'ccl', profitIn: 'Dollars', compare: ['S&P 500'], compareTicker: ['S&P 500'], hide: false, ...saved };
+const filters = { range: 'ALL', scope: 'all', fx: 'ccl', profitIn: 'Dollars', compare: ['S&P 500'], compareTicker: ['S&P 500'], hide: false, ...saved, broker: 'all' };  // it always opens on both brokers
 let state = null, messages = [], request = 0;
 // updating: what's shown is from last time, until Python has started. trouble: why it stayed like that
 let updating = false, refreshing = false, trouble = '';
@@ -104,7 +104,7 @@ function keep() {
   if (!globalThis.tracker || (!dated() && filters.range !== 'ALL')) return;  // it opens in Overview
   try {
     if (state.empty) localStorage.removeItem('last');
-    else localStorage.setItem('last', JSON.stringify({ version: globalThis.tracker.version, view: viewed, state }));
+    else if (filters.broker === 'all') localStorage.setItem('last', JSON.stringify({ version: globalThis.tracker.version, view: viewed, state }));
   } catch { localStorage.removeItem('last'); }  // no room for it
 }
 function openWithLast() {
@@ -229,21 +229,21 @@ const both = () => state.brokers.length > 1, hasIEB = () => state.brokers.includ
 const RATES = [['ccl', 'Dollar CCL'], ['mep', 'Dollar MEP']], SCOPES = [['all', 'All investments'], ['equity', 'Stocks & CEDEARs only']];
 const rateMenu = () => dropdown('fx', 'Exchange rate', RATES);
 const brokerPick = () => segments('broker', [...(state.all_moved ? [['IEB', 'IEB portfolio'], ['Balanz', 'Closed at Balanz']] : [['IEB', 'IEB'], ['Balanz', 'Balanz']]), ['all', 'Both']]);
-// On a narrow screen only the period stays in sight. The rest is behind a button, and what isn't as usual is written below
-// The period stays in sight when scrolling. Where there's none to choose, something else goes first in the row
+// This row stays in sight when scrolling. It starts with the period or, where there's none to choose, with something else.
+// On a narrow screen the rest is behind a button, and what isn't as usual is written below
 const ranges = () => segments('range', ['1M', '3M', '6M', 'YTD', '1Y', 'ALL'].map((r) => [r, r === 'ALL' ? 'All' : r]));
 const partPick = () => el('div', { class: 'parts', role: 'group', 'aria-label': `Parts of ${TABS[tab()]}` }, PARTS[tab()].map((name) => el('button', { text: name, 'aria-pressed': String(part[tab()] === name), onclick: () => {
   part[tab()] = name;
   moved();
   document.querySelector('.parts [aria-pressed=true]').focus({ preventScroll: true });  // it's a new button by now
 } })));
-const filterRow = (first) => [el('div', { class: `filters${dated() ? ' pinned' : ' still'}` }, first,
+const filterRow = (first) => [el('div', { class: 'filters pinned' }, first,
   iconButton('filters', 'More filters', { class: `tool more${unusual().length ? ' on' : ''}`, 'aria-haspopup': 'dialog', onclick: openFilters }),
   el('div', { class: 'others' }, both() && brokerPick(), dropdown('scope', 'Investments included', SCOPES), rateMenu())),
   unusual().length > 0 && el('p', { class: 'unusual muted small', text: unusual().join(' · ') })];
 function unusual() {
-  const { broker, scope, fx } = state.filters, name = { IEB: 'IEB only', Balanz: state.all_moved ? 'Closed at Balanz' : 'Balanz only', all: 'Both brokers' }[broker];
-  return [both() && broker !== (state.all_moved ? 'IEB' : 'all') && name, scope === 'equity' && SCOPES[1][1], fx === 'mep' && RATES[1][1]].filter(Boolean);
+  const { broker, scope, fx } = state.filters, name = state.all_moved ? { IEB: 'IEB portfolio', Balanz: 'Closed at Balanz' } : { IEB: 'IEB only', Balanz: 'Balanz only' };
+  return [both() && name[broker], scope === 'equity' && SCOPES[1][1], fx === 'mep' && RATES[1][1]].filter(Boolean);
 }
 function openFilters() {
   const choice = (name, pick) => el('div', { class: 'choice' }, el('h3', { text: name }), pick);
@@ -1187,7 +1187,7 @@ function allTickers() {
       !found.length && el('p', { class: 'muted', text: 'No ticker matches.' })].filter(Boolean));
   };
   draw();
-  return [el('div', { class: 'filters' }, partPick(), el('input', { type: 'search', class: 'search', placeholder: 'Find a ticker or company', 'aria-label': 'Find a ticker or company', value: search, oninput: (e) => { search = e.target.value; draw(); } }), rateMenu()), cards];
+  return [el('div', { class: 'filters pinned' }, partPick(), el('input', { type: 'search', class: 'search', placeholder: 'Find a ticker or company', 'aria-label': 'Find a ticker or company', value: search, oninput: (e) => { search = e.target.value; draw(); } }), rateMenu()), cards];
 }
 
 // ── One security ────────────────────────────────────────────────────────────

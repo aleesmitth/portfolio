@@ -23,7 +23,8 @@ companies report earnings come from the web version's page, in one list for ever
 - **Return** is time-weighted. **Yearly return** is XIRR, on the money while it was invested.
 - **Sales** use the oldest purchase first (FIFO).
 - **It works with IEB, Balanz or both.** With both, you can see each one or the two together. The data section shows them apart: up to which day each one goes, whether you still hold anything there, and so which one needs a newer file.
-- **If you moved everything from Balanz to IEB**, it opens on the IEB portfolio. Holdings moved from Balanz are in it from the day they were bought at Balanz, at the price paid. "Closed at Balanz" has only what was bought and sold there, and the two add up to "Both".
+- **It always opens on "Both"**, with everything you did at the two brokers. Choosing one lasts until you close it.
+- **If you moved everything from Balanz to IEB**, "IEB portfolio" has what you traded at IEB, plus the holdings moved from Balanz, from the day they were bought there and at the price paid. "Closed at Balanz" has only what was bought and sold there, and the two add up to "Both".
 - **Balanz dividends** on a ticker that was partly moved are split by units held that day.
 - **S&P 500 comparison** on Overview puts your new money into the index on the days you invested it and never sells, dividends reinvested. Money from a sale that you invest again isn't new: it was already in the index. The "?" also gives the result of copying your sales: selling the same dollars of the index each time you sold, and buying them back when you bought again.
 - **Overview's return chart** shows the S&P 500, and the Nasdaq 100 if you ask for it: the names above the chart show and hide each line. Charts of a single ticker work the same way. Each device remembers it.
